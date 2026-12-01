@@ -6,6 +6,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
@@ -32,6 +35,8 @@ class MainActivity : Activity() {
     private var displayBitmap: Bitmap? = null
     @Volatile private var emulationRunning = false
     private var emulationThread: Thread? = null
+    @Volatile private var audioThread: Thread? = null
+    @Volatile private var audioTrack: AudioTrack? = null
     private val displayHandler = Handler(Looper.getMainLooper())
     private val pickBios = 10
     private val pickDisc = 11
@@ -45,6 +50,7 @@ class MainActivity : Activity() {
     private external fun nativeBiosLoaded(): Boolean
     private external fun nativeRunForCycles(cycleBudget: Long): Long
     private external fun nativeCopyDisplayFrame(): IntArray
+    private external fun nativeReadAudioSamples(maxFrames: Int): ShortArray
     private external fun nativeSetControllerButtons(pressedMask: Int)
     private external fun nativeSetControllerAnalogAxes(x: Int, y: Int)
     private val pressedControllerButtons = mutableSetOf<String>()
@@ -71,6 +77,74 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun startAudioOutput() {
+        if (audioTrack != null) return
+        try {
+            val sampleRate = 44_100
+            val minBuffer = AudioTrack.getMinBufferSize(
+                sampleRate,
+                AudioFormat.CHANNEL_OUT_STEREO,
+                AudioFormat.ENCODING_PCM_16BIT
+            ).coerceAtLeast(4096)
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .build()
+                )
+                .setBufferSizeInBytes(maxOf(minBuffer, 8192))
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+            if (track.state != AudioTrack.STATE_INITIALIZED) {
+                track.release()
+                status.text = "Audio output could not be initialized"
+                return
+            }
+            audioTrack = track
+            track.play()
+            audioThread = Thread {
+                while (emulationRunning && !Thread.currentThread().isInterrupted) {
+                    try {
+                        val samples = nativeReadAudioSamples(512)
+                        if (samples.isEmpty()) {
+                            Thread.sleep(3L)
+                        } else {
+                            val written = track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+                            if (written < 0) break
+                        }
+                    } catch (_: InterruptedException) {
+                        break
+                    } catch (_: Exception) {
+                        break
+                    }
+                }
+            }.apply { name = "NEXUS-PS-Audio"; start() }
+        } catch (e: Exception) {
+            status.text = "Audio output unavailable: " + (e.message ?: "audio error")
+            stopAudioOutput()
+        }
+    }
+
+    private fun stopAudioOutput() {
+        audioThread?.interrupt()
+        audioThread = null
+        val track = audioTrack
+        audioTrack = null
+        if (track != null) {
+            try { track.pause() } catch (_: Exception) { }
+            try { track.flush() } catch (_: Exception) { }
+            try { track.release() } catch (_: Exception) { }
+        }
+    }
+
     private fun startEmulation(button: Button) {
         if (!nativeBiosLoaded()) { status.text = "Load a valid PS1 BIOS before starting the emulator."; return }
         if (emulationRunning) {
@@ -78,6 +152,7 @@ class MainActivity : Activity() {
             emulationThread?.interrupt()
             emulationThread = null
             displayHandler.removeCallbacks(displayRefresh)
+            stopAudioOutput()
             button.text = "Start emulation"
             status.text = "Emulation paused"
             return
@@ -86,6 +161,7 @@ class MainActivity : Activity() {
         button.text = "Pause emulation"
         status.text = "PS1 emulation running • GPU display active"
         displayHandler.post(displayRefresh)
+        startAudioOutput()
         emulationThread = Thread {
             while (emulationRunning && !Thread.currentThread().isInterrupted) {
                 try {
@@ -110,6 +186,7 @@ class MainActivity : Activity() {
         emulationThread?.interrupt()
         emulationThread = null
         displayHandler.removeCallbacks(displayRefresh)
+        stopAudioOutput()
         super.onPause()
     }
 
@@ -165,7 +242,7 @@ class MainActivity : Activity() {
         }
         val controller = createTouchController(controllerStatus)
         val notice = TextView(this).apply {
-            text = "Touch buttons update the native PS1 controller through SIO0; the virtual stick sends continuous DualShock analog axes. Game execution, GPU display and audio output are still separate development tasks. Import copies files; originals are kept."
+            text = "Touch buttons update the native PS1 controller through SIO0; the virtual stick sends continuous DualShock analog axes. CPU execution, GPU display and experimental stereo audio output are connected. Import copies files; originals are kept."
             textSize = 14f
             setPadding(0, 24, 0, 20)
         }
