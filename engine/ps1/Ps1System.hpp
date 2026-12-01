@@ -28,8 +28,9 @@ struct SystemRunResult {
     SystemStepResult lastStep{};
 };
 
-// First machine-level integration: CPU-visible memory, GPU ports, VRAM and
-// synchronous channel-2 GPU DMA. Timing and the remaining peripherals are TODO.
+// Integrated PS1 machine foundation: CPU-visible memory, GPU ports and DMA,
+// CD-ROM, timers, interrupts, controller input, SPU sample mixing and frame timing.
+// Peripheral timing and hardware compatibility remain approximate.
 class Ps1System final {
 public:
     Ps1System() noexcept;
