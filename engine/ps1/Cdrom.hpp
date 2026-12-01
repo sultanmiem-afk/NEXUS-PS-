@@ -15,8 +15,8 @@ public:
 
     void reset() noexcept;
     bool loadImage(const std::vector<std::uint8_t>& image) noexcept;
-    // Parses a single-BIN CUE sheet and binds its FILE entry to the supplied
-    // filename and bytes. Multi-file CUE sheets are rejected explicitly.
+    // Parses a normalized single-BIN CUE sheet. AUDIO tracks are retained in
+    // the disc layout; CD-DA sample playback is not implemented yet.
     bool loadCue(const std::string& cueText, const std::string& binFilename,
                  const std::vector<std::uint8_t>& binImage) noexcept;
     bool imageLoaded() const noexcept { return !image_.empty() && !tracks_.empty(); }
@@ -44,6 +44,7 @@ private:
         std::size_t sectorSize = 0;
         std::size_t dataOffset = 0;
         std::size_t userDataSize = 2048;
+        bool audio = false;
     };
 
     std::vector<std::uint8_t> image_{};
