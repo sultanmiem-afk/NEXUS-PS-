@@ -62,22 +62,22 @@ public:
         case 0x0C: // OP
             opCross(command, shift); return finish(6);
         case 0x10: // DPCS (initial far-color interpolation for RGBC)
-            depthCue(command, shift, false); return 8;
+            depthCue(command, shift, false); return finish(8);
         case 0x11: // INTPL
-            depthCue(command, shift, true); return 8;
+            depthCue(command, shift, true); return finish(8);
         case 0x28: // SQR
             for (unsigned i=1;i<=3;++i) setMacIr(i, static_cast<std::int64_t>(ir(i))*ir(i), shift, false);
             return finish(5);
         case 0x2D: // AVSZ3
-            averageZ(3); return 5;
+            averageZ(3); return finish(5);
         case 0x2E: // AVSZ4
-            averageZ(4); return 6;
+            averageZ(4); return finish(6);
         case 0x3D: // GPF
             for (unsigned i=1;i<=3;++i) setMacIr(i, static_cast<std::int64_t>(ir(0))*color(i), shift, false);
-            pushColor(); return 5;
+            pushColor(); return finish(5);
         case 0x3E: // GPL
             for (unsigned i=1;i<=3;++i) setMacIr(i, static_cast<std::int64_t>(mac(i)) + (static_cast<std::int64_t>(ir(0))*color(i) * (std::int64_t{1} << shift)), shift, false);
-            pushColor(); return 5;
+            pushColor(); return finish(5);
         case 0x01: // RTPS
             transformVertex(0, shift, true); return finish(15);
         case 0x30: // RTPT
