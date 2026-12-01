@@ -1,6 +1,7 @@
 package com.sultanmiem.nexusps
 
 import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -153,10 +154,12 @@ class MainActivity : Activity() {
             emulationThread = null
             displayHandler.removeCallbacks(displayRefresh)
             stopAudioOutput()
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             button.text = "Start emulation"
             status.text = "Emulation paused"
             return
         }
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         emulationRunning = true
         button.text = "Pause emulation"
         status.text = "PS1 emulation running • GPU display active"
@@ -187,6 +190,7 @@ class MainActivity : Activity() {
         emulationThread = null
         displayHandler.removeCallbacks(displayRefresh)
         stopAudioOutput()
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         super.onPause()
     }
 
@@ -226,8 +230,8 @@ class MainActivity : Activity() {
             }
         }
         val discButton = Button(this).apply { text = "Choose game (CUE or BIN)"; setOnClickListener { explainFileAccess(pickDisc, "*/*") } }
-        val folderButton = Button(this).apply { text = "Create / choose games folder"; setOnClickListener { chooseGamesFolder() } }
-        val importButton = Button(this).apply { text = "Copy games into NEXUS-PS folder"; setOnClickListener { chooseGamesToImport() } }
+        val folderButton = Button(this).apply { text = "Choose folder containing PS1 games"; setOnClickListener { chooseGamesFolder() } }
+        val importButton = Button(this).apply { text = "Scan games in selected folder"; setOnClickListener { chooseGamesToImport() } }
         val controllerTitle = TextView(this).apply {
             text = "Touch Controller"
             textSize = 22f
@@ -242,7 +246,7 @@ class MainActivity : Activity() {
         }
         val controller = createTouchController(controllerStatus)
         val notice = TextView(this).apply {
-            text = "Touch buttons update the native PS1 controller through SIO0; the virtual stick sends continuous DualShock analog axes. CPU execution, GPU display and experimental stereo audio output are connected. Import copies files; originals are kept."
+            text = "Touch controls connect to the PS1 controller. Select the folder containing your CUE/BIN game files, then scan it to load a game. Gameplay switches to landscape automatically."
             textSize = 14f
             setPadding(0, 24, 0, 20)
         }
