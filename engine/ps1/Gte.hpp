@@ -70,6 +70,13 @@ public:
             depthCue(command, shift, true); return finish(8);
         case 0x12: // MVMVA
             multiplyVectorMatrix(command, shift); return finish(8);
+        case 0x13: // NCDS
+            normalColor(0u, shift, command, true); return finish(18);
+        case 0x14: // CDP
+            colorDepthCue(shift, command); return finish(13);
+        case 0x16: // NCDT
+            for (unsigned v=0; v<3u; ++v) normalColor(v, shift, command, true);
+            return finish(47);
         case 0x1E: // NCS
             normalColor(0u, shift, command); return finish(14);
         case 0x20: // NCT
@@ -153,12 +160,15 @@ private:
         const std::int32_t v = clamp(shifted, low, 32767, 1u << (24u-(i-1u)), flag_);
         data_[8u+i] = static_cast<std::uint16_t>(v);
     }
-    void pushColor() noexcept {
-        data_[20]=data_[21]; data_[21]=data_[22];
+    std::uint32_t macColor() const noexcept {
         const auto r=static_cast<std::uint32_t>(std::clamp(mac(1)>>4,0,255));
         const auto g=static_cast<std::uint32_t>(std::clamp(mac(2)>>4,0,255));
         const auto b=static_cast<std::uint32_t>(std::clamp(mac(3)>>4,0,255));
-        data_[22]=(data_[6]&0xFF000000u)|(b<<16)|(g<<8)|r;
+        return (data_[6]&0xFF000000u)|(b<<16)|(g<<8)|r;
+    }
+    void pushColor() noexcept {
+        data_[20]=data_[21]; data_[21]=data_[22];
+        data_[22]=macColor();
     }
     void opCross(std::uint32_t command, unsigned shift) noexcept {
         const std::int32_t d1=static_cast<std::int16_t>(control_[0]);
@@ -236,7 +246,7 @@ private:
             setMacIr(row+1u,sum,shift,lm);
         }
     }
-    void normalColor(unsigned vertex, unsigned shift, std::uint32_t command) noexcept {
+    void normalColor(unsigned vertex, unsigned shift, std::uint32_t command, bool cue = false) noexcept {
         const std::uint32_t lm = command & (1u << 10u);
         const std::uint32_t vector = (vertex & 3u) << 15u;
         // Light matrix * input normal, without translation.
@@ -246,7 +256,18 @@ private:
         // Modulate RGBC by the resulting fixed-point intensity.
         for (unsigned i=1; i<=3u; ++i)
             setMacIr(i, static_cast<std::int64_t>(ir(i)) * color(i) * 16, shift, (command & (1u << 10u)) != 0u);
-        pushColor();
+        if (cue) depthCue(command, shift, false, macColor());
+        else pushColor();
+    }
+    void colorDepthCue(unsigned shift, std::uint32_t command) noexcept {
+        // CDP starts with the current IR vector: color matrix + background,
+        // then modulates RGBC and performs the far-color interpolation.
+        multiplyVectorMatrix((2u << 17u) | (3u << 15u) | (1u << 13u) |
+                             (command & (1u << 10u)), shift);
+        for (unsigned i=1; i<=3u; ++i)
+            setMacIr(i, static_cast<std::int64_t>(ir(i)) * color(i) * 16,
+                     shift, (command & (1u << 10u)) != 0u);
+        depthCue(command, shift, false, macColor());
     }
     void transformVertex(unsigned v, unsigned shift, bool screen) noexcept {
         const unsigned base=v*2u;
