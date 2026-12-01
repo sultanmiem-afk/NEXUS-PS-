@@ -772,6 +772,23 @@ int main() {
         assert(static_cast<std::int16_t>(cpu.gte().readData(10)) == 2);
         assert(static_cast<std::int16_t>(cpu.gte().readData(11)) == 3);
     }
+    // DPCS interpolates the input RGB color toward the programmed far color.
+    {
+        TestBus bus; CpuCore cpu(bus); cpu.reset(0);
+        cpu.cop0().write(Cop0::kStatus, 1u << 30);
+        cpu.gte().writeData(8, 2048u);       // IR0 = 0.5 in 12-bit fraction
+        cpu.gte().writeData(6, 0x00003264u); // RGBC: R=100, G=50, B=0
+        cpu.gte().writeControl(21, 3200u);
+        cpu.gte().writeControl(22, 1600u);
+        cpu.gte().writeControl(23, 0u);
+        const auto dpcs = (0x12u << 26) | (0x10u << 21) | (1u << 19) | 0x10u;
+        put(bus, 0, dpcs);
+        assert(cpu.step().status == CpuStepStatus::Executed);
+        const auto rgb = cpu.gte().readData(22);
+        assert((rgb & 0xFFu) == 150u);
+        assert(((rgb >> 8u) & 0xFFu) == 75u);
+        assert(((rgb >> 16u) & 0xFFu) == 0u);
+    }
     // RTPS applies the identity rotation, perspective projection, and depth FIFO.
     {
         TestBus bus; CpuCore cpu(bus); cpu.reset(0);
