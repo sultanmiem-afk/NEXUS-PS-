@@ -381,8 +381,9 @@ CpuStepResult CpuCore::step() {
             break;
         }
         default:
-            if ((cop2rs & 0x10u) != 0u) {
+            if (cop2rs == 0x10u) {
                 result.cycles = gte_.execute(ins.raw);
+                if (result.cycles == 0u) raise_exception(CpuException::ReservedInstruction);
             } else {
                 raise_exception(CpuException::ReservedInstruction);
             }
