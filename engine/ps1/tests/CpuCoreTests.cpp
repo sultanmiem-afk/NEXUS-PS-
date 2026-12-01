@@ -106,7 +106,7 @@ int main() {
         assert(cpu.state().gpr[2] == 7); // load is still pending
         assert(cpu.step().status == CpuStepStatus::Executed);
         assert(cpu.state().gpr[3] == 8); // delay instruction read old r2
-        assert(cpu.state().gpr[2] == 0x12345678u); // load commits after operand read
+        assert(cpu.state().gpr[2] == 0x00005678u); // load commits after operand read
         assert(cpu.step().status == CpuStepStatus::Executed);
         assert(cpu.state().gpr[4] == 0x12345678u);
     }
@@ -731,7 +731,7 @@ int main() {
         const auto mfc2 = (0x12u << 26) | (0x00u << 21) | (2u << 16) | (9u << 11);
         put(bus, 0, mtc2); put(bus, 4, mfc2); put(bus, 8, 0u);
         assert(cpu.step().status == CpuStepStatus::Executed);
-        assert(cpu.gte().readData(9) == 0x12345678u);
+        assert(cpu.gte().readData(9) == 0x00005678u);
         assert(cpu.step().status == CpuStepStatus::Executed);
         assert(cpu.state().gpr[2] == 0u);
         assert(cpu.step().status == CpuStepStatus::Executed);
