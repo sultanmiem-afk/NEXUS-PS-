@@ -87,6 +87,8 @@ public:
         default:
             return 1;
         }
+        if ((flag_ & 0x7F87E000u) != 0u) flag_ |= 0x80000000u;
+        return 1;
     }
 
 private:
@@ -121,9 +123,13 @@ private:
     }
     void setMacIr(unsigned i, std::int64_t value, unsigned shift, bool lm) noexcept {
         const std::int64_t shifted = value >> shift;
+        const std::int64_t macMin = -(std::int64_t{1} << 43);
+        const std::int64_t macMax = (std::int64_t{1} << 43) - 1;
+        if (shifted > macMax) flag_ |= 1u << (30u - (i - 1u));
+        if (shifted < macMin) flag_ |= 1u << (27u - (i - 1u));
         data_[24u+i] = static_cast<std::uint32_t>(shifted);
         const std::int32_t low = lm ? 0 : -32768;
-        const std::int32_t v = clamp(shifted, low, 32767, 1u << (24u+i), flag_);
+        const std::int32_t v = clamp(shifted, low, 32767, 1u << (24u-(i-1u)), flag_);
         data_[8u+i] = static_cast<std::uint16_t>(v);
     }
     void pushColor() noexcept {
@@ -166,10 +172,14 @@ private:
         const std::int32_t vec[3]={x,y,z};
         const std::int32_t tr[3]={static_cast<std::int32_t>(control_[5]),static_cast<std::int32_t>(control_[6]),static_cast<std::int32_t>(control_[7])};
         for(unsigned row=0;row<3;++row) {
-            const unsigned c=row*2u;
-            const std::int32_t m0=static_cast<std::int16_t>(control_[c]);
-            const std::int32_t m1=static_cast<std::int16_t>(control_[c]>>16);
-            const std::int32_t m2=static_cast<std::int16_t>(control_[c+1u]);
+            std::int32_t m0=0, m1=0, m2=0;
+            if (row == 0u) {
+                m0=static_cast<std::int16_t>(control_[0]); m1=static_cast<std::int16_t>(control_[0]>>16); m2=static_cast<std::int16_t>(control_[1]);
+            } else if (row == 1u) {
+                m0=static_cast<std::int16_t>(control_[1]>>16); m1=static_cast<std::int16_t>(control_[2]); m2=static_cast<std::int16_t>(control_[2]>>16);
+            } else {
+                m0=static_cast<std::int16_t>(control_[3]); m1=static_cast<std::int16_t>(control_[3]>>16); m2=static_cast<std::int16_t>(control_[4]);
+            }
             const std::int64_t sum=(static_cast<std::int64_t>(tr[row])<<12)+static_cast<std::int64_t>(m0)*vec[0]+static_cast<std::int64_t>(m1)*vec[1]+static_cast<std::int64_t>(m2)*vec[2];
             data_[24u+row+1u]=static_cast<std::uint32_t>(sum);
             const auto val=clamp(sum>>shift,-32768,32767,1u<<(25u+row),flag_);
