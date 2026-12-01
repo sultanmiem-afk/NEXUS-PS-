@@ -673,9 +673,12 @@ class MainActivity : Activity() {
                 val trackNumber = parts[1].toIntOrNull()
                     ?: throw IllegalStateException("Invalid track number in CUE")
                 val format = parts[2].uppercase(java.util.Locale.ROOT)
+                // CD audio tracks are raw 2352-byte sectors too. Keep the
+                // original TRACK line in the normalized CUE so the native
+                // CD-ROM parser can distinguish AUDIO from data tracks.
                 val sectorSize = when (format) {
                     "MODE1/2048" -> 2048
-                    "MODE1/2352", "MODE2/2352" -> 2352
+                    "MODE1/2352", "MODE2/2352", "AUDIO", "AUDIO/2352" -> 2352
                     else -> throw IllegalStateException("Unsupported CUE track format: $format")
                 }
                 val existing = groups[activeGroup]
