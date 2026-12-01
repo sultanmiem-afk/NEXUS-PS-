@@ -1,5 +1,7 @@
 #include "Ps1System.hpp"
 
+#include <utility>
+
 namespace nexus::ps1 {
 namespace {
 constexpr std::uint32_t kGpuGp0 = 0x1F801810u;
