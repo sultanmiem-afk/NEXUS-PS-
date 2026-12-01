@@ -70,6 +70,11 @@ public:
             depthCue(command, shift, true); return finish(8);
         case 0x12: // MVMVA
             multiplyVectorMatrix(command, shift); return finish(8);
+        case 0x1E: // NCS
+            normalColor(0u, shift, command); return finish(14);
+        case 0x20: // NCT
+            for (unsigned v=0; v<3u; ++v) normalColor(v, shift, command);
+            return finish(30);
         case 0x2A: { // DPCT - depth cue RGB0/RGB1/RGB2 FIFO entries
             const std::array<std::uint32_t,3> source{{data_[20],data_[21],data_[22]}};
             for (const auto rgb : source) depthCue(command, shift, false, rgb);
@@ -85,6 +90,9 @@ public:
         case 0x3D: // GPF
             for (unsigned i=1;i<=3;++i) setMacIr(i, static_cast<std::int64_t>(ir(0))*color(i), shift, false);
             pushColor(); return finish(5);
+        case 0x3F: // NCCT
+            for (unsigned v=0; v<3u; ++v) normalColor(v, shift, command);
+            return finish(39);
         case 0x3E: // GPL
             for (unsigned i=1;i<=3;++i) setMacIr(i, static_cast<std::int64_t>(mac(i)) + (static_cast<std::int64_t>(ir(0))*color(i) * (std::int64_t{1} << shift)), shift, false);
             pushColor(); return finish(5);
@@ -224,6 +232,18 @@ private:
                 sum += static_cast<std::int64_t>(matrixElement(matrix,row,col))*v[col];
             setMacIr(row+1u,sum,shift,lm);
         }
+    }
+    void normalColor(unsigned vertex, unsigned shift, std::uint32_t command) noexcept {
+        const std::uint32_t lm = command & (1u << 10u);
+        const std::uint32_t vector = (vertex & 3u) << 15u;
+        // Light matrix * input normal, without translation.
+        multiplyVectorMatrix((1u << 17u) | vector | (3u << 13u) | lm, shift);
+        // Color matrix * IR + background color.
+        multiplyVectorMatrix((2u << 17u) | (3u << 15u) | (1u << 13u) | lm, shift);
+        // Modulate RGBC by the resulting fixed-point intensity.
+        for (unsigned i=1; i<=3u; ++i)
+            setMacIr(i, static_cast<std::int64_t>(ir(i)) * color(i) * 16, shift, (command & (1u << 10u)) != 0u);
+        pushColor();
     }
     void transformVertex(unsigned v, unsigned shift, bool screen) noexcept {
         const unsigned base=v*2u;
