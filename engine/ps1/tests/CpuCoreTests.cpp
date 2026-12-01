@@ -789,6 +789,36 @@ int main() {
         assert(((rgb >> 8u) & 0xFFu) == 75u);
         assert(((rgb >> 16u) & 0xFFu) == 0u);
     }
+    // NCS applies identity light/color matrices and modulates the source RGB.
+    {
+        TestBus bus; CpuCore cpu(bus); cpu.reset(0);
+        cpu.cop0().write(Cop0::kStatus, 1u << 30);
+        cpu.gte().writeControl(8, 4096u);
+        cpu.gte().writeControl(9, 0u);
+        cpu.gte().writeControl(10, 4096u);
+        cpu.gte().writeControl(11, 0u);
+        cpu.gte().writeControl(12, 4096u);
+        cpu.gte().writeControl(13, 0u);
+        cpu.gte().writeControl(14, 0u);
+        cpu.gte().writeControl(15, 0u);
+        cpu.gte().writeControl(16, 4096u);
+        cpu.gte().writeControl(17, 0u);
+        cpu.gte().writeControl(18, 4096u);
+        cpu.gte().writeControl(19, 0u);
+        cpu.gte().writeControl(20, 4096u);
+        cpu.gte().writeData(0, 0x10001000u); // normal=(4096,4096,4096)
+        cpu.gte().writeData(1, 4096u);
+        cpu.gte().writeData(6, 0x003C5064u); // RGB=(100,80,60)
+        const auto ncs = (0x12u << 26) | (0x10u << 21) | (1u << 19) | 0x1Eu;
+        put(bus, 0, ncs);
+        const auto result = cpu.step();
+        assert(result.status == CpuStepStatus::Executed);
+        assert(result.cycles == 14u);
+        const auto rgb = cpu.gte().readData(22);
+        assert((rgb & 0xFFu) == 100u);
+        assert(((rgb >> 8u) & 0xFFu) == 80u);
+        assert(((rgb >> 16u) & 0xFFu) == 60u);
+    }
     // DPCT depth-cues all three RGB FIFO entries in order.
     {
         TestBus bus; CpuCore cpu(bus); cpu.reset(0);
