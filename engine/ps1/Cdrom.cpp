@@ -42,7 +42,7 @@ bool Cdrom::loadImage(const std::vector<std::uint8_t>& image) noexcept {
 }
 
 bool Cdrom::loadCue(const std::string& cueText, const std::string& binFilename,
-                    const std::vector<std::uint8_t>& binImage) noexcept {
+                    std::vector<std::uint8_t> binImage) noexcept {
     if (cueText.empty() || binFilename.empty() || binImage.empty()) return false;
     std::string referencedFile;
     std::vector<Track> parsedTracks;
@@ -148,7 +148,7 @@ bool Cdrom::loadCue(const std::string& cueText, const std::string& binFilename,
             track.fileEndSector = nextStart;
         }
     }
-    image_ = binImage;
+    image_ = std::move(binImage);
     tracks_ = std::move(parsedTracks);
     cueLoaded_ = true;
     reset();
