@@ -819,6 +819,36 @@ int main() {
         assert(((rgb >> 8u) & 0xFFu) == 80u);
         assert(((rgb >> 16u) & 0xFFu) == 60u);
     }
+    // NCT processes all three normal vectors and advances the RGB FIFO three times.
+    {
+        TestBus bus; CpuCore cpu(bus); cpu.reset(0);
+        cpu.cop0().write(Cop0::kStatus, 1u << 30);
+        for (const unsigned base : {8u,16u}) {
+            cpu.gte().writeControl(base+0u, 4096u);
+            cpu.gte().writeControl(base+1u, 0u);
+            cpu.gte().writeControl(base+2u, 4096u);
+            cpu.gte().writeControl(base+3u, 0u);
+            cpu.gte().writeControl(base+4u, 4096u);
+        }
+        cpu.gte().writeData(0, 0x10001000u);
+        cpu.gte().writeData(1, 4096u);
+        cpu.gte().writeData(2, 0x10001000u);
+        cpu.gte().writeData(3, 4096u);
+        cpu.gte().writeData(4, 0x10001000u);
+        cpu.gte().writeData(5, 4096u);
+        cpu.gte().writeData(6, 0x003C5064u);
+        const auto nct = (0x12u << 26) | (0x10u << 21) | (1u << 19) | 0x20u;
+        put(bus, 0, nct);
+        const auto result = cpu.step();
+        assert(result.status == CpuStepStatus::Executed);
+        assert(result.cycles == 30u);
+        for (unsigned index=20u; index<=22u; ++index) {
+            const auto rgb=cpu.gte().readData(index);
+            assert((rgb & 0xFFu) == 100u);
+            assert(((rgb >> 8u) & 0xFFu) == 80u);
+            assert(((rgb >> 16u) & 0xFFu) == 60u);
+        }
+    }
     // DPCT depth-cues all three RGB FIFO entries in order.
     {
         TestBus bus; CpuCore cpu(bus); cpu.reset(0);
