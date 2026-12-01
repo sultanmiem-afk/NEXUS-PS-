@@ -71,12 +71,12 @@ public:
         case 0x12: // MVMVA
             multiplyVectorMatrix(command, shift); return finish(8);
         case 0x13: // NCDS
-            normalColor(0u, shift, command, true); return finish(18);
+            normalColor(0u, shift, command, true); return finish(17);
         case 0x14: // CDP
             colorDepthCue(shift, command); return finish(13);
         case 0x16: // NCDT
             for (unsigned v=0; v<3u; ++v) normalColor(v, shift, command, true);
-            return finish(47);
+            return finish(44);
         case 0x1E: // NCS
             normalColor(0u, shift, command); return finish(14);
         case 0x20: // NCT
