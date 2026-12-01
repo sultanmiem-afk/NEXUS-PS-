@@ -138,6 +138,18 @@ int main() {
     assert(mixedAudioCdrom.trackCount() == 8u);
     assert(mixedAudioCdrom.sectorCount() == 9u);
 
+    // CD-DA Play is accepted without trying to feed audio frames into ReadN.
+    mixedAudioCdrom.write8(0x1F801802u, 0x00u);
+    mixedAudioCdrom.write8(0x1F801802u, 0x02u);
+    mixedAudioCdrom.write8(0x1F801802u, 0x02u); // disc LBA 2: AUDIO track 2
+    mixedAudioCdrom.write8(0x1F801801u, 0x02u); // Setloc
+    mixedAudioCdrom.read8(0x1F801801u, byte);    // discard command response
+    mixedAudioCdrom.write8(0x1F801801u, 0x03u); // Play
+    mixedAudioCdrom.read8(0x1F801801u, byte);    // discard command response
+    mixedAudioCdrom.advance(Cdrom::kCyclesPerSector);
+    assert(!mixedAudioCdrom.reading());
+    assert(mixedAudioCdrom.interruptFlags() == 3u);
+
     // First CUE track begins at disc LBA 0 and uses MODE1's 16-byte header.
     cueCdrom.write8(0x1F801800u, 0u);
     cueCdrom.write8(0x1F801802u, 0x00u);
