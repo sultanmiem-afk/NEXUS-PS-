@@ -377,8 +377,11 @@ void Cdrom::executeCommand(std::uint8_t command) noexcept {
         raiseInterrupt(kIrqCommand);
         pendingInterrupts_.push_back(2u); // final GetID response interrupt (INT2)
         break;
-    case 0x03u: // Play
-        parameters_.clear(); motorOn_ = true; reading_ = true; cycleRemainder_ = 0;
+    case 0x03u: // Play: accept CD-DA command; sample playback is not implemented.
+        // Do not route AUDIO frames through the data-sector FIFO. This keeps
+        // CD-DA tracks valid in the TOC without generating a false ReadN error.
+        parameters_.clear(); motorOn_ = true; reading_ = false;
+        cycleRemainder_ = 0; data_.clear(); dataReady_ = false;
         pushResponse(status()); raiseInterrupt(kIrqCommand); break;
     case 0x0Bu: // Mute
     case 0x0Cu: // Demute
