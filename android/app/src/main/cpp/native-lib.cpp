@@ -165,3 +165,28 @@ Java_com_sultanmiem_nexusps_MainActivity_nativeCopyDisplayFrame(
     env->SetIntArrayRegion(result, 2, pixelCount, packed.data());
     return result;
 }
+
+
+extern "C" JNIEXPORT jshortArray JNICALL
+Java_com_sultanmiem_nexusps_MainActivity_nativeReadAudioSamples(
+    JNIEnv* env, jobject, jint maxFrames) {
+    std::lock_guard<std::mutex> lock(gSystemMutex);
+    if (gSystem == nullptr || maxFrames <= 0) return env->NewShortArray(0);
+
+    const jint frames = std::min(maxFrames, 2048);
+    std::vector<jshort> interleaved;
+    interleaved.reserve(static_cast<std::size_t>(frames) * 2u);
+    nexus::ps1::Spu::StereoSample sample{};
+    for (jint i = 0; i < frames && gSystem->popAudioSample(sample); ++i) {
+        interleaved.push_back(static_cast<jshort>(sample.left));
+        interleaved.push_back(static_cast<jshort>(sample.right));
+    }
+
+    jshortArray result = env->NewShortArray(static_cast<jsize>(interleaved.size()));
+    if (result == nullptr) return nullptr;
+    if (!interleaved.empty()) {
+        env->SetShortArrayRegion(result, 0, static_cast<jsize>(interleaved.size()),
+                                 interleaved.data());
+    }
+    return result;
+}
