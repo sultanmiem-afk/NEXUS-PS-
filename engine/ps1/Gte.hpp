@@ -161,11 +161,19 @@ private:
         data_[7]=static_cast<std::uint16_t>(clamp(mac0>>12,0,65535,1u<<18,flag_));
     }
     void depthCue(std::uint32_t command, unsigned shift, bool interpolate) noexcept {
-        const std::int32_t far[3]={static_cast<std::int32_t>(control_[21]),static_cast<std::int32_t>(control_[22]),static_cast<std::int32_t>(control_[23])};
+        const std::int32_t far[3]={
+            static_cast<std::int32_t>(control_[21]),
+            static_cast<std::int32_t>(control_[22]),
+            static_cast<std::int32_t>(control_[23])
+        };
+        const std::int64_t factor=std::clamp<std::int64_t>(ir(0),0,4096);
         for(unsigned i=1;i<=3;++i) {
-            const std::int64_t base=interpolate ? (static_cast<std::int64_t>(ir(i))*4096) : (static_cast<std::int64_t>(color(i))*4096);
-            const std::int64_t delta=(static_cast<std::int64_t>(far[i-1]) - (base>>12)) * static_cast<std::int16_t>(control_[i==1?26:26]);
-            setMacIr(i, base + (delta*4096), shift, (command&(1u<<10))!=0);
+            const std::int64_t source=interpolate
+                ? static_cast<std::int64_t>(ir(i))
+                : static_cast<std::int64_t>(color(i))*16;
+            const std::int64_t mac=(static_cast<std::int64_t>(far[i-1])<<12u) +
+                (source-static_cast<std::int64_t>(far[i-1]))*factor;
+            setMacIr(i,mac,shift,(command&(1u<<10))!=0u);
         }
         pushColor();
     }
