@@ -717,8 +717,8 @@ class MainActivity : Activity() {
         }
 
         val totalBytes = images.sumOf { it.size.toLong() }
-        if (totalBytes > 512L * 1024L * 1024L)
-            throw IllegalStateException("Combined BIN files exceed the 512 MiB safety limit for this in-memory loader")
+        if (totalBytes > 256L * 1024L * 1024L)
+            throw IllegalStateException("Combined BIN files exceed the 256 MiB safety limit for this in-memory loader")
         val merged = ByteArray(totalBytes.toInt())
         var byteOffset = 0
         images.forEach { image ->
@@ -740,8 +740,7 @@ class MainActivity : Activity() {
             if (line.isIndex01) {
                 val group = groups[line.groupIndex]
                 val firstTrackInGroup = line.trackNumber == group.firstTrackNumber
-                val localFrames = if (line.groupIndex > 0 && firstTrackInGroup)
-                    maxOf(line.indexFrames, 150) else line.indexFrames
+                val localFrames = if (line.groupIndex > 0) line.indexFrames + 150 else line.indexFrames
                 val globalFrames = groupSectorOffsets[line.groupIndex] + localFrames
                 outputCue.append("INDEX 01 ").append(formatCueTime(globalFrames.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())).append('\n')
             } else {
