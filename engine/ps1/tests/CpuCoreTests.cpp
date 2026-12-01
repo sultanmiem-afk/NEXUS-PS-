@@ -713,5 +713,57 @@ int main() {
         assert((cpu.cop0().read(Cop0::kCause) & Cop0::kCauseBranchDelay) == 0u);
     }
 
+    // COP2 is unavailable until Status.CU2 is enabled.
+    {
+        TestBus bus; CpuCore cpu(bus); cpu.reset(0);
+        put(bus, 0, (0x12u << 26) | (0x10u << 21) | 0x28u);
+        const auto result = cpu.step();
+        assert(result.status == CpuStepStatus::ExceptionTaken);
+        assert(((cpu.cop0().read(Cop0::kCause) >> 2) & 0x1Fu) ==
+               static_cast<std::uint32_t>(CpuException::CoprocessorUnusable));
+    }
+    // MTC2/MFC2 transfer the GTE data registers and preserve the CPU load delay.
+    {
+        TestBus bus; CpuCore cpu(bus); cpu.reset(0);
+        cpu.cop0().write(Cop0::kStatus, 1u << 30);
+        cpu.state().gpr[1] = 0x12345678u;
+        const auto mtc2 = (0x12u << 26) | (0x04u << 21) | (1u << 16) | (9u << 11);
+        const auto mfc2 = (0x12u << 26) | (0x00u << 21) | (2u << 16) | (9u << 11);
+        put(bus, 0, mtc2); put(bus, 4, mfc2); put(bus, 8, 0u);
+        assert(cpu.step().status == CpuStepStatus::Executed);
+        assert(cpu.gte().readData(9) == 0x12345678u);
+        assert(cpu.step().status == CpuStepStatus::Executed);
+        assert(cpu.state().gpr[2] == 0u);
+        assert(cpu.step().status == CpuStepStatus::Executed);
+        assert(cpu.state().gpr[2] == 0x12345678u);
+    }
+    // SQR runs through the COP2 command decoder and writes MAC1-3 / IR1-3.
+    {
+        TestBus bus; CpuCore cpu(bus); cpu.reset(0);
+        cpu.cop0().write(Cop0::kStatus, 1u << 30);
+        cpu.gte().writeData(9, 3u);
+        cpu.gte().writeData(10, static_cast<std::uint32_t>(-4));
+        cpu.gte().writeData(11, 5u);
+        const auto sqr = (0x12u << 26) | (0x10u << 21) | 0x28u;
+        put(bus, 0, sqr);
+        const auto result = cpu.step();
+        assert(result.status == CpuStepStatus::Executed);
+        assert(result.cycles == 5u);
+        assert(static_cast<std::int16_t>(cpu.gte().readData(9)) == 9);
+        assert(static_cast<std::int16_t>(cpu.gte().readData(10)) == 16);
+        assert(static_cast<std::int16_t>(cpu.gte().readData(11)) == 25);
+        assert(cpu.gte().readData(25) == 9u);
+    }
+    // The GTE screen-coordinate FIFO and leading-sign counter have special register behavior.
+    {
+        Gte gte;
+        gte.writeData(12, 0x00020001u);
+        gte.writeData(13, 0x00040003u);
+        gte.writeData(14, 0x00060005u);
+        assert(gte.readData(15) == 0x00060005u);
+        gte.writeData(30, 0x0000000Fu);
+        assert(gte.readData(31) == 28u);
+    }
+
     return 0;
 }
