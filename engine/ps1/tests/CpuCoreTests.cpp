@@ -949,7 +949,7 @@ int main() {
         gte.writeControl(21,3200u); gte.writeControl(22,2560u); gte.writeControl(23,1920u);
         gte.writeData(0,0x10001000u); gte.writeData(1,4096u);
         gte.writeData(6,0x003C5064u); gte.writeData(8,2048u);
-        gte.writeData(20,0x00000011u); gte.writeData(21,0x00000022u);
+        gte.writeData(21,0x00000022u); gte.writeData(22,0x00000011u);
         const auto cycles=gte.execute((1u<<19u)|0x13u);
         assert(cycles==17u);
         assert((gte.readData(20)&0xFFu)==0x22u); // exactly one FIFO advance
