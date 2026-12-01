@@ -503,7 +503,7 @@ class MainActivity : Activity() {
 
     private fun chooseGamesFolder() {
         AlertDialog.Builder(this).setTitle("Choose PS1 games folder")
-            .setMessage("Select the actual folder that contains your game's .CUE and .BIN files. NEXUS-PS will read the files directly without copying them.")
+            .setMessage("Choose the main folder that contains your PS1 games. Android will ask you to grant NEXUS-PS access to this folder. The app will scan its subfolders too and read game files without copying them.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Choose") { _, _ ->
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
@@ -518,10 +518,26 @@ class MainActivity : Activity() {
         return DocumentFile.fromTreeUri(this, Uri.parse(saved))
     }
 
-    private fun gameFiles(folder: DocumentFile): List<DocumentFile> =
-        folder.listFiles().filter { file ->
-            file.isFile && (file.name?.substringAfterLast('.', "")?.lowercase() in listOf("cue", "bin", "img", "iso"))
-        }.sortedBy { it.name?.lowercase() ?: "" }
+    private fun gameFiles(folder: DocumentFile): List<DocumentFile> {
+        val found = mutableListOf<DocumentFile>()
+        val visited = mutableSetOf<String>()
+
+        fun scan(directory: DocumentFile, depth: Int) {
+            if (depth > 8 || !visited.add(directory.uri.toString())) return
+            for (entry in directory.listFiles()) {
+                if (entry.isDirectory) {
+                    scan(entry, depth + 1)
+                } else if (entry.isFile &&
+                    entry.name?.substringAfterLast('.', "")?.lowercase() in listOf("cue", "bin", "img", "iso")
+                ) {
+                    found.add(entry)
+                }
+            }
+        }
+
+        scan(folder, 0)
+        return found.sortedBy { it.name?.lowercase() ?: "" }
+    }
 
     private fun refreshFolderInfo() {
         val folder = gamesDirectory()
@@ -541,7 +557,7 @@ class MainActivity : Activity() {
         val files = gameFiles(folder)
         if (files.isEmpty()) {
             AlertDialog.Builder(this).setTitle("No PS1 files found")
-                .setMessage("This folder has no CUE, BIN, IMG or ISO files directly inside it. Choose the folder containing the actual game files.")
+                .setMessage("No CUE, BIN, IMG or ISO files were found in this folder or its subfolders. Choose the parent folder that contains your PS1 games.")
                 .setPositiveButton("OK", null).show()
             return
         }
