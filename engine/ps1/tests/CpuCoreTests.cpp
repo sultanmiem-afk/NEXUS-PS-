@@ -772,6 +772,43 @@ int main() {
         assert(static_cast<std::int16_t>(cpu.gte().readData(10)) == 2);
         assert(static_cast<std::int16_t>(cpu.gte().readData(11)) == 3);
     }
+    // MAC overflow is checked on the unshifted 44-bit accumulator, even with SF=12.
+    {
+        TestBus bus; CpuCore cpu(bus); cpu.reset(0);
+        cpu.cop0().write(Cop0::kStatus, 1u << 30);
+        cpu.gte().writeControl(0, 4096u); // identity rotation
+        cpu.gte().writeControl(1, 0u);
+        cpu.gte().writeControl(2, 4096u);
+        cpu.gte().writeControl(3, 0u);
+        cpu.gte().writeControl(4, 4096u);
+        cpu.gte().writeControl(5, 0x7FFFFFFFu); // TRX
+        cpu.gte().writeData(0, 1u); // V0.x = 1
+        const auto mvmvaSf = (0x12u << 26) | (0x10u << 21) |
+                             (1u << 19) | (1u << 17) | 0x12u;
+        put(bus, 0, mvmvaSf);
+        assert(cpu.step().status == CpuStepStatus::Executed);
+        const auto flags = cpu.gte().readControl(31);
+        assert((flags & (1u << 30)) != 0u); // positive MAC1 overflow
+        assert((flags & (1u << 31)) != 0u); // summary flag
+    }
+    {
+        TestBus bus; CpuCore cpu(bus); cpu.reset(0);
+        cpu.cop0().write(Cop0::kStatus, 1u << 30);
+        cpu.gte().writeControl(0, 4096u); // identity rotation
+        cpu.gte().writeControl(1, 0u);
+        cpu.gte().writeControl(2, 4096u);
+        cpu.gte().writeControl(3, 0u);
+        cpu.gte().writeControl(4, 4096u);
+        cpu.gte().writeControl(5, 0x80000000u); // TRX = INT32_MIN
+        cpu.gte().writeData(0, 0x0000FFFFu); // V0.x = -1
+        const auto mvmvaSf = (0x12u << 26) | (0x10u << 21) |
+                             (1u << 19) | (1u << 17) | 0x12u;
+        put(bus, 0, mvmvaSf);
+        assert(cpu.step().status == CpuStepStatus::Executed);
+        const auto flags = cpu.gte().readControl(31);
+        assert((flags & (1u << 27)) != 0u); // negative MAC1 overflow
+        assert((flags & (1u << 31)) != 0u); // summary flag
+    }
     // DPCS interpolates the input RGB color toward the programmed far color.
     {
         TestBus bus; CpuCore cpu(bus); cpu.reset(0);
