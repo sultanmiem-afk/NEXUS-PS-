@@ -65,7 +65,7 @@ public:
         case 0x0C: // OP
             opCross(command, shift); return finish(6);
         case 0x10: // DPCS (initial far-color interpolation for RGBC)
-            depthCue(command, shift, false); return finish(8);
+            depthCue(command, shift, false, data_[6]); return finish(8);
         case 0x11: // INTPL
             depthCue(command, shift, true); return finish(8);
         case 0x12: // MVMVA
