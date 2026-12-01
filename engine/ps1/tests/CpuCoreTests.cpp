@@ -789,7 +789,8 @@ int main() {
         const auto rtps = (0x12u << 26) | (0x10u << 21) | (1u << 19) | 0x01u;
         put(bus, 0, rtps);
         assert(cpu.step().status == CpuStepStatus::Executed);
-        assert(cpu.gte().readData(14) == 0x0104014Au); // SXY2=(330,260)
+        assert((cpu.gte().readData(14) & 0xFFFFu) == 330u); // SXY2.X
+        assert((cpu.gte().readData(14) >> 16u) == 260u); // SXY2.Y
         assert(cpu.gte().readData(19) == 100u);        // SZ3
     }
     // The GTE screen-coordinate FIFO and leading-sign counter have special register behavior.
