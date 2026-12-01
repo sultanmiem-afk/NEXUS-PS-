@@ -39,7 +39,7 @@ public:
     bool loadBios(const std::vector<std::uint8_t>& image) noexcept;
     bool loadDiscImage(const std::vector<std::uint8_t>& image) noexcept;
     bool loadDiscCue(const std::string& cueText, const std::string& binFilename,
-                     const std::vector<std::uint8_t>& binImage) noexcept;
+                     std::vector<std::uint8_t> binImage) noexcept;
 
     SystemStepResult step();
     // Execute complete CPU instructions until at least the requested cycle budget is consumed.
