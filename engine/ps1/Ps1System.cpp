@@ -34,8 +34,8 @@ bool Ps1System::loadDiscImage(const std::vector<std::uint8_t>& image) noexcept {
 }
 
 bool Ps1System::loadDiscCue(const std::string& cueText, const std::string& binFilename,
-                            const std::vector<std::uint8_t>& binImage) noexcept {
-    return memory_.cdrom().loadCue(cueText, binFilename, binImage);
+                            std::vector<std::uint8_t> binImage) noexcept {
+    return memory_.cdrom().loadCue(cueText, binFilename, std::move(binImage));
 }
 
 SystemRunResult Ps1System::runForCycles(std::uint64_t cycleBudget) {
