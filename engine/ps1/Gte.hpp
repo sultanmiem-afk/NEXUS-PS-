@@ -77,6 +77,12 @@ public:
         case 0x16: // NCDT
             for (unsigned v=0; v<3u; ++v) normalColor(v, shift, command, true);
             return finish(44);
+        case 0x1B: // NCCS
+            normalColor(0u, shift, command); return finish(17);
+        case 0x1C: // CC
+            colorColor(shift, command); return finish(11);
+        case 0x29: // DCPL
+            depthCueLight(shift, command); return finish(8);
         case 0x1E: // NCS
             normalColor(0u, shift, command); return finish(14);
         case 0x20: // NCT
@@ -258,6 +264,22 @@ private:
             setMacIr(i, static_cast<std::int64_t>(ir(i)) * color(i) * 16, shift, (command & (1u << 10u)) != 0u);
         if (cue) depthCue(command, shift, false, macColor());
         else pushColor();
+    }
+    void colorColor(unsigned shift, std::uint32_t command) noexcept {
+        // CC: color matrix * current IR + background, then modulate RGBC.
+        multiplyVectorMatrix((2u << 17u) | (3u << 15u) | (1u << 13u) |
+                             (command & (1u << 10u)), shift);
+        for (unsigned i=1; i<=3u; ++i)
+            setMacIr(i, static_cast<std::int64_t>(ir(i)) * color(i) * 16,
+                     shift, (command & (1u << 10u)) != 0u);
+        pushColor();
+    }
+    void depthCueLight(unsigned shift, std::uint32_t command) noexcept {
+        // DCPL: modulate RGBC by current IR, then interpolate toward far color.
+        for (unsigned i=1; i<=3u; ++i)
+            setMacIr(i, static_cast<std::int64_t>(ir(i)) * color(i) * 16,
+                     shift, (command & (1u << 10u)) != 0u);
+        depthCue(command, shift, false, macColor());
     }
     void colorDepthCue(unsigned shift, std::uint32_t command) noexcept {
         // CDP starts with the current IR vector: color matrix + background,
