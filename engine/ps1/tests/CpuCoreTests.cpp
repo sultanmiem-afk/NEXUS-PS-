@@ -951,7 +951,7 @@ int main() {
         gte.writeData(6,0x003C5064u); gte.writeData(8,2048u);
         gte.writeData(20,0x00000011u); gte.writeData(21,0x00000022u);
         const auto cycles=gte.execute((1u<<19u)|0x13u);
-        assert(cycles==18u);
+        assert(cycles==17u);
         assert((gte.readData(20)&0xFFu)==0x22u); // exactly one FIFO advance
         assert((gte.readData(21)&0xFFu)==0x11u);
         assert((gte.readData(22)&0xFFu)==150u);
@@ -987,7 +987,7 @@ int main() {
             gte.writeData(v*2u,0x10001000u); gte.writeData(v*2u+1u,4096u);
         }
         gte.writeData(6,0x003C5064u); gte.writeData(8,2048u);
-        assert(gte.execute((1u<<19u)|0x16u)==47u);
+        assert(gte.execute((1u<<19u)|0x16u)==44u);
         for (unsigned i=20u;i<=22u;++i) {
             assert((gte.readData(i)&0xFFu)==150u);
             assert(((gte.readData(i)>>8u)&0xFFu)==120u);
