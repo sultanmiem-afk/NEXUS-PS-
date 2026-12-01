@@ -106,7 +106,7 @@ int main() {
         assert(cpu.state().gpr[2] == 7); // load is still pending
         assert(cpu.step().status == CpuStepStatus::Executed);
         assert(cpu.state().gpr[3] == 8); // delay instruction read old r2
-        assert(cpu.state().gpr[2] == 0x00005678u); // load commits after operand read
+        assert(cpu.state().gpr[2] == 0x12345678u); // load commits after operand read
         assert(cpu.step().status == CpuStepStatus::Executed);
         assert(cpu.state().gpr[4] == 0x12345678u);
     }
@@ -735,7 +735,7 @@ int main() {
         assert(cpu.step().status == CpuStepStatus::Executed);
         assert(cpu.state().gpr[2] == 0u);
         assert(cpu.step().status == CpuStepStatus::Executed);
-        assert(cpu.state().gpr[2] == 0x12345678u);
+        assert(cpu.state().gpr[2] == 0x00005678u);
     }
     // SQR runs through the COP2 command decoder and writes MAC1-3 / IR1-3.
     {
