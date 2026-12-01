@@ -754,6 +754,24 @@ int main() {
         assert(static_cast<std::int16_t>(cpu.gte().readData(11)) == 25);
         assert(cpu.gte().readData(25) == 9u);
     }
+    // MVMVA multiplies V0 by the programmed fixed-point rotation matrix.
+    {
+        TestBus bus; CpuCore cpu(bus); cpu.reset(0);
+        cpu.cop0().write(Cop0::kStatus, 1u << 30);
+        cpu.gte().writeControl(0, 4096u); // R11=1.0, R12=0
+        cpu.gte().writeControl(1, 0u);    // R13=0, R21=0
+        cpu.gte().writeControl(2, 4096u);// R22=1.0, R23=0
+        cpu.gte().writeControl(3, 0u);    // R31=0, R32=0
+        cpu.gte().writeControl(4, 4096u);// R33=1.0
+        cpu.gte().writeData(0, 0x00020001u); // V0=(1,2,3)
+        cpu.gte().writeData(1, 3u);
+        const auto mvmva = (0x12u << 26) | (0x10u << 21) | (1u << 19) | (3u << 13) | 0x12u;
+        put(bus, 0, mvmva);
+        assert(cpu.step().status == CpuStepStatus::Executed);
+        assert(static_cast<std::int16_t>(cpu.gte().readData(9)) == 1);
+        assert(static_cast<std::int16_t>(cpu.gte().readData(10)) == 2);
+        assert(static_cast<std::int16_t>(cpu.gte().readData(11)) == 3);
+    }
     // The GTE screen-coordinate FIFO and leading-sign counter have special register behavior.
     {
         Gte gte;
