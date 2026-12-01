@@ -211,7 +211,7 @@ class MainActivity : Activity() {
         biosInfo = TextView(this).apply { text = if (prefs.getString("bios_uri", null) != null) "BIOS: previously validated (select again to recheck)" else "BIOS: not selected" }
         discInfo = TextView(this).apply { text = "Disc: not selected" }
         folderInfo = TextView(this).apply { text = "Games folder: not selected" }
-        val biosButton = Button(this).apply { text = "Choose BIOS (any file type)"; setOnClickListener { explainFileAccess(pickBios, "*/*") } }
+        val biosButton = Button(this).apply { text = "Choose PS1 BIOS (512 KiB)"; setOnClickListener { explainFileAccess(pickBios, "*/*") } }
         val runCoreButton = Button(this).apply {
             text = "Run PS1 core (100,000 cycles)"
             setOnClickListener {
