@@ -228,9 +228,7 @@ private:
                 m0=static_cast<std::int16_t>(control_[3]); m1=static_cast<std::int16_t>(control_[3]>>16); m2=static_cast<std::int16_t>(control_[4]);
             }
             const std::int64_t sum=(static_cast<std::int64_t>(tr[row])<<12)+static_cast<std::int64_t>(m0)*vec[0]+static_cast<std::int64_t>(m1)*vec[1]+static_cast<std::int64_t>(m2)*vec[2];
-            data_[24u+row+1u]=static_cast<std::uint32_t>(sum);
-            const auto val=clamp(sum>>shift,-32768,32767,1u<<(25u+row),flag_);
-            data_[9u+row]=static_cast<std::uint16_t>(val);
+            setMacIr(row+1u,sum,shift,false);
         }
         data_[16]=data_[17]; data_[17]=data_[18]; data_[18]=data_[19];
         const auto sz3=static_cast<std::uint16_t>(clamp(mac(3),0,65535,1u<<18,flag_));
