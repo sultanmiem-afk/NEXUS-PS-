@@ -789,6 +789,24 @@ int main() {
         assert(((rgb >> 8u) & 0xFFu) == 75u);
         assert(((rgb >> 16u) & 0xFFu) == 0u);
     }
+    // DPCT depth-cues all three RGB FIFO entries in order.
+    {
+        TestBus bus; CpuCore cpu(bus); cpu.reset(0);
+        cpu.cop0().write(Cop0::kStatus, 1u << 30);
+        cpu.gte().writeData(8, 2048u); // IR0 = 0.5
+        cpu.gte().writeData(20, 0x00000064u); // RGB0 R=100
+        cpu.gte().writeData(21, 0x00000032u); // RGB1 R=50
+        cpu.gte().writeData(22, 0x00000019u); // RGB2 R=25
+        cpu.gte().writeControl(21, 3200u); // far red = 200
+        const auto dpct = (0x12u << 26) | (0x10u << 21) | (1u << 19) | 0x2Au;
+        put(bus, 0, dpct);
+        const auto result = cpu.step();
+        assert(result.status == CpuStepStatus::Executed);
+        assert(result.cycles == 17u);
+        assert((cpu.gte().readData(20) & 0xFFu) == 150u);
+        assert((cpu.gte().readData(21) & 0xFFu) == 125u);
+        assert((cpu.gte().readData(22) & 0xFFu) == 112u);
+    }
     // RTPS applies the identity rotation, perspective projection, and depth FIFO.
     {
         TestBus bus; CpuCore cpu(bus); cpu.reset(0);
