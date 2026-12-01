@@ -502,12 +502,12 @@ class MainActivity : Activity() {
     }
 
     private fun chooseGamesFolder() {
-        AlertDialog.Builder(this).setTitle("Choose storage location")
-            .setMessage("Choose a parent folder. NEXUS-PS will create NEXUS-PS Games inside it and request read/write access.")
+        AlertDialog.Builder(this).setTitle("Choose PS1 games folder")
+            .setMessage("Select the actual folder that contains your game's .CUE and .BIN files. NEXUS-PS will read the files directly without copying them.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Choose") { _, _ ->
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                 }
                 startActivityForResult(intent, pickFolder)
             }.show()
@@ -515,27 +515,86 @@ class MainActivity : Activity() {
 
     private fun gamesDirectory(): DocumentFile? {
         val saved = prefs.getString("games_tree_uri", null) ?: return null
-        val tree = DocumentFile.fromTreeUri(this, Uri.parse(saved)) ?: return null
-        return tree.findFile("NEXUS-PS Games") ?: tree.createDirectory("NEXUS-PS Games")
+        return DocumentFile.fromTreeUri(this, Uri.parse(saved))
     }
+
+    private fun gameFiles(folder: DocumentFile): List<DocumentFile> =
+        folder.listFiles().filter { file ->
+            file.isFile && (file.name?.substringAfterLast('.', "")?.lowercase() in listOf("cue", "bin", "img", "iso"))
+        }.sortedBy { it.name?.lowercase() ?: "" }
 
     private fun refreshFolderInfo() {
         val folder = gamesDirectory()
-        folderInfo.text = if (folder != null && folder.exists()) "Games folder: NEXUS-PS Games (ready)" else "Games folder: not selected"
+        val count = if (folder != null && folder.exists()) gameFiles(folder).size else 0
+        folderInfo.text = if (folder != null && folder.exists())
+            "Games folder: " + (folder.name ?: "Selected") + " • " + count + " game file(s) found"
+        else "Games folder: not selected"
     }
 
     private fun chooseGamesToImport() {
-        if (gamesDirectory() == null) {
-            AlertDialog.Builder(this).setMessage("Choose or create the NEXUS-PS Games folder first.")
+        val folder = gamesDirectory()
+        if (folder == null || !folder.exists()) {
+            AlertDialog.Builder(this).setMessage("Choose the folder that contains your PS1 game files first.")
                 .setPositiveButton("OK", null).show()
             return
         }
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
-            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        val files = gameFiles(folder)
+        if (files.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("No PS1 files found")
+                .setMessage("This folder has no CUE, BIN, IMG or ISO files directly inside it. Choose the folder containing the actual game files.")
+                .setPositiveButton("OK", null).show()
+            return
         }
-        startActivityForResult(intent, importGames)
+        val labels = files.map { it.name ?: "PS1 game file" }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Select a PS1 game file")
+            .setItems(labels) { _, index -> loadGameFromFolder(files[index]) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun loadGameFromFolder(file: DocumentFile) {
+        if (!nativeBiosLoaded()) {
+            status.text = "Load a valid PS1 BIOS before loading a game."
+            return
+        }
+        val name = file.name ?: "game"
+        val extension = name.substringAfterLast('.', "").lowercase()
+        try {
+            status.text = "Reading " + name + "..."
+            if (extension == "cue") {
+                val cueText = contentResolver.openInputStream(file.uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    ?: throw IllegalStateException("Cannot read CUE file")
+                val binName = cueText.lineSequence().mapNotNull { line ->
+                    val trimmed = line.trim()
+                    if (!trimmed.startsWith("FILE ", true)) null
+                    else if (trimmed.length > 5 && trimmed[5] == '"') trimmed.substringAfter('"').substringBefore('"')
+                    else trimmed.substringAfter("FILE", "").trim().substringBefore(' ')
+                }.firstOrNull { it.isNotBlank() }?.substringAfterLast('/')
+                    ?: throw IllegalStateException("CUE sheet has no FILE entry")
+                val binFile = file.parentFile?.findFile(binName)
+                    ?: throw IllegalStateException("Missing BIN file: " + binName)
+                val image = contentResolver.openInputStream(binFile.uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Cannot read BIN file: " + binName)
+                if (image.size < 2048 || (image.size % 2352 != 0 && image.size % 2048 != 0))
+                    throw IllegalStateException("BIN size is not a supported PS1 disc image")
+                val loaded = nativeLoadDiscCue(cueText, binName, image)
+                if (!loaded) throw IllegalStateException("PS1 CD-ROM core rejected this CUE/BIN pair")
+                discInfo.text = "Disc loaded: " + name
+                status.text = "CUE/BIN mounted • Ready to start emulation"
+            } else {
+                val image = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Cannot read game image")
+                if (image.size < 2048 || (image.size % 2352 != 0 && image.size % 2048 != 0))
+                    throw IllegalStateException("Unsupported disc image size")
+                if (!nativeLoadDiscImage(image)) throw IllegalStateException("PS1 CD-ROM core rejected this image")
+                discInfo.text = "Disc loaded: " + name
+                status.text = "Disc image mounted • Ready to start emulation"
+            }
+        } catch (e: Exception) {
+            status.text = "Game load failed: " + (e.message ?: "unknown error")
+            AlertDialog.Builder(this).setTitle("Could not load game")
+                .setMessage(e.message ?: "Unknown file access error")
+                .setPositiveButton("OK", null).show()
+        }
     }
 
     private fun displayName(uri: Uri): String {
@@ -569,7 +628,7 @@ class MainActivity : Activity() {
             try { contentResolver.takePersistableUriPermission(treeUri, flags) }
             catch (_: SecurityException) { status.text = "Could not keep folder permission"; return }
             prefs.edit().putString("games_tree_uri", treeUri.toString()).apply()
-            status.text = if (gamesDirectory() != null) "NEXUS-PS Games folder is ready" else "Could not create games folder"
+            status.text = if (gamesDirectory() != null) "PS1 games folder connected" else "Could not access selected folder"
             refreshFolderInfo()
             return
         }
