@@ -100,7 +100,17 @@ bool Cdrom::loadCue(const std::string& cueText, const std::string& binFilename,
                 track.sectorSize = 2352u; track.dataOffset = 16u;
             } else if (format == "MODE2/2352") {
                 track.sectorSize = 2352u; track.dataOffset = 24u;
-            } else return false;
+            } else if (format == "AUDIO" || format == "AUDIO/2352") {
+                // CD-DA sectors are raw 2352-byte frames. Keep their position
+                // and length in the TOC even though sample decoding/playback
+                // is not part of this CD-ROM implementation yet.
+                track.sectorSize = 2352u;
+                track.dataOffset = 0u;
+                track.userDataSize = 2352u;
+                track.audio = true;
+            } else {
+                return false;
+            }
             if (detectedSectorSize != 0u && detectedSectorSize != track.sectorSize)
                 return false;
             detectedSectorSize = track.sectorSize;
@@ -183,7 +193,11 @@ bool Cdrom::readSector(std::uint32_t lba, std::vector<std::uint8_t>& output) con
             break;
         }
     }
-    if (selected == nullptr) return false;
+    if (selected == nullptr || selected->audio) {
+        // AUDIO tracks remain addressable through the TOC, but must never be
+        // exposed as executable/data sectors by ReadN/ReadS.
+        return false;
+    }
     const std::uint32_t fileSector = selected->fileStartSector +
         (lba - selected->discStartLba);
     const std::size_t offset = static_cast<std::size_t>(fileSector) * selected->sectorSize;
