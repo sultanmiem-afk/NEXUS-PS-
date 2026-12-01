@@ -65,6 +65,8 @@ public:
             depthCue(command, shift, false); return finish(8);
         case 0x11: // INTPL
             depthCue(command, shift, true); return finish(8);
+        case 0x12: // MVMVA
+            multiplyVectorMatrix(command, shift); return finish(8);
         case 0x28: // SQR
             for (unsigned i=1;i<=3;++i) setMacIr(i, static_cast<std::int64_t>(ir(i))*ir(i), shift, false);
             return finish(5);
@@ -163,6 +165,48 @@ private:
             setMacIr(i, base + (delta*4096), shift, (command&(1u<<10))!=0);
         }
         pushColor();
+    }
+    std::int32_t matrixElement(unsigned matrix, unsigned row, unsigned col) const noexcept {
+        const unsigned base = matrix == 0u ? 0u : (matrix == 1u ? 8u : 16u);
+        if (row == 0u) {
+            if (col == 0u) return static_cast<std::int16_t>(control_[base]);
+            if (col == 1u) return static_cast<std::int16_t>(control_[base] >> 16);
+            return static_cast<std::int16_t>(control_[base+1u]);
+        }
+        if (row == 1u) {
+            if (col == 0u) return static_cast<std::int16_t>(control_[base+1u] >> 16);
+            if (col == 1u) return static_cast<std::int16_t>(control_[base+2u]);
+            return static_cast<std::int16_t>(control_[base+2u] >> 16);
+        }
+        if (col == 0u) return static_cast<std::int16_t>(control_[base+3u]);
+        if (col == 1u) return static_cast<std::int16_t>(control_[base+3u] >> 16);
+        return static_cast<std::int16_t>(control_[base+4u]);
+    }
+    void multiplyVectorMatrix(std::uint32_t command, unsigned shift) noexcept {
+        const unsigned matrix = (command >> 17u) & 3u;
+        const unsigned vector = (command >> 15u) & 3u;
+        const unsigned translation = (command >> 13u) & 3u;
+        const bool lm = (command & (1u << 10u)) != 0u;
+        std::int32_t v[3]{};
+        if (vector == 3u) {
+            v[0]=ir(1); v[1]=ir(2); v[2]=ir(3);
+        } else {
+            const unsigned base=vector*2u;
+            v[0]=static_cast<std::int16_t>(data_[base]);
+            v[1]=static_cast<std::int16_t>(data_[base]>>16);
+            v[2]=static_cast<std::int16_t>(data_[base+1u]);
+        }
+        std::int32_t t[3]{};
+        if (translation == 0u || translation == 1u || translation == 2u) {
+            const unsigned base=translation==0u?5u:(translation==1u?13u:21u);
+            for(unsigned i=0;i<3u;++i) t[i]=static_cast<std::int32_t>(control_[base+i]);
+        }
+        for(unsigned row=0;row<3u;++row) {
+            std::int64_t sum=static_cast<std::int64_t>(t[row])*4096;
+            if(matrix<3u) for(unsigned col=0;col<3u;++col)
+                sum += static_cast<std::int64_t>(matrixElement(matrix,row,col))*v[col];
+            setMacIr(row+1u,sum,shift,lm);
+        }
     }
     void transformVertex(unsigned v, unsigned shift, bool screen) noexcept {
         const unsigned base=v*2u;
