@@ -18,7 +18,7 @@ public:
     // Parses a normalized single-BIN CUE sheet. AUDIO tracks are retained in
     // the disc layout; CD-DA sample playback is not implemented yet.
     bool loadCue(const std::string& cueText, const std::string& binFilename,
-                 const std::vector<std::uint8_t>& binImage) noexcept;
+                 std::vector<std::uint8_t> binImage) noexcept;
     bool imageLoaded() const noexcept { return !image_.empty() && !tracks_.empty(); }
     std::size_t sectorCount() const noexcept;
     std::size_t trackCount() const noexcept { return tracks_.size(); }
