@@ -936,5 +936,63 @@ int main() {
         assert(gte.readData(31) == 28u);
     }
 
+
+    // NCDS performs normal-color modulation followed by depth cueing in one RGB FIFO push.
+    {
+        Gte gte;
+        gte.writeControl(8,4096u); gte.writeControl(9,0u);
+        gte.writeControl(10,4096u); gte.writeControl(11,0u);
+        gte.writeControl(12,4096u); gte.writeControl(13,0u);
+        gte.writeControl(16,4096u); gte.writeControl(17,0u);
+        gte.writeControl(18,4096u); gte.writeControl(19,0u);
+        gte.writeControl(20,4096u);
+        gte.writeControl(21,3200u); gte.writeControl(22,2560u); gte.writeControl(23,1920u);
+        gte.writeData(0,0x10001000u); gte.writeData(1,4096u);
+        gte.writeData(6,0x003C5064u); gte.writeData(8,2048u);
+        gte.writeData(20,0x00000011u); gte.writeData(21,0x00000022u);
+        const auto cycles=gte.execute((1u<<19u)|0x13u);
+        assert(cycles==18u);
+        assert((gte.readData(20)&0xFFu)==0x22u); // exactly one FIFO advance
+        assert((gte.readData(21)&0xFFu)==0x11u);
+        assert((gte.readData(22)&0xFFu)==150u);
+        assert(((gte.readData(22)>>8u)&0xFFu)==120u);
+        assert(((gte.readData(22)>>16u)&0xFFu)==90u);
+    }
+    // CDP applies color-matrix modulation to the current IR vector, then depth-cues it.
+    {
+        Gte gte;
+        gte.writeControl(16,4096u); gte.writeControl(17,0u);
+        gte.writeControl(18,4096u); gte.writeControl(19,0u);
+        gte.writeControl(20,4096u);
+        gte.writeControl(21,3200u); gte.writeControl(22,2560u); gte.writeControl(23,1920u);
+        gte.writeData(6,0x003C5064u);
+        gte.writeData(8,2048u); gte.writeData(9,4096u);
+        gte.writeData(10,4096u); gte.writeData(11,4096u);
+        assert(gte.execute((1u<<19u)|0x14u)==13u);
+        assert((gte.readData(22)&0xFFu)==150u);
+        assert(((gte.readData(22)>>8u)&0xFFu)==120u);
+        assert(((gte.readData(22)>>16u)&0xFFu)==90u);
+    }
+    // NCDT runs the NCDS pipeline for all three normal vectors.
+    {
+        Gte gte;
+        for (const unsigned base : {8u,16u}) {
+            gte.writeControl(base+0u,4096u); gte.writeControl(base+1u,0u);
+            gte.writeControl(base+2u,4096u); gte.writeControl(base+3u,0u);
+            gte.writeControl(base+4u,4096u);
+        }
+        gte.writeControl(20,4096u);
+        gte.writeControl(21,3200u); gte.writeControl(22,2560u); gte.writeControl(23,1920u);
+        for (unsigned v=0;v<3u;++v) {
+            gte.writeData(v*2u,0x10001000u); gte.writeData(v*2u+1u,4096u);
+        }
+        gte.writeData(6,0x003C5064u); gte.writeData(8,2048u);
+        assert(gte.execute((1u<<19u)|0x16u)==47u);
+        for (unsigned i=20u;i<=22u;++i) {
+            assert((gte.readData(i)&0xFFu)==150u);
+            assert(((gte.readData(i)>>8u)&0xFFu)==120u);
+            assert(((gte.readData(i)>>16u)&0xFFu)==90u);
+        }
+    }
     return 0;
 }
