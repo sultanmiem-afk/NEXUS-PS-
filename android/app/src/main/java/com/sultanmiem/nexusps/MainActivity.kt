@@ -218,7 +218,7 @@ class MainActivity : Activity() {
         biosInfo = TextView(this).apply { text = if (prefs.getString("bios_uri", null) != null) "BIOS: previously validated (select again to recheck)" else "BIOS: not selected" }
         discInfo = TextView(this).apply { text = "Disc: not selected" }
         folderInfo = TextView(this).apply { text = "Games folder: not selected" }
-        val biosButton = Button(this).apply { text = "Choose PS1 BIOS (512 KiB)"; setOnClickListener { explainFileAccess(pickBios, "*/*") } }
+        val biosButton = Button(this).apply { text = "Choose PS1 BIOS (524 KB / 512 KiB)"; setOnClickListener { explainFileAccess(pickBios, "*/*") } }
         val runCoreButton = Button(this).apply {
             text = "Run PS1 core (100,000 cycles)"
             setOnClickListener {
@@ -446,7 +446,7 @@ class MainActivity : Activity() {
     private fun validateBios(bytes: ByteArray): String? {
         val expectedSize = 512 * 1024
         if (bytes.size != expectedSize) {
-            return "Invalid BIOS size: ${bytes.size} bytes. Expected exactly 524,288 bytes (512 KiB)."
+            return "Invalid BIOS size: ${bytes.size} bytes. Expected exactly 524,288 bytes (524 KB / 512 KiB)."
         }
         if (bytes.all { it == 0.toByte() } || bytes.all { (it.toInt() and 0xFF) == 0xFF }) {
             return "The file contains only repeated empty data and does not look like a BIOS image."
@@ -728,6 +728,9 @@ class MainActivity : Activity() {
             System.arraycopy(image, 0, merged, byteOffset, image.size)
             byteOffset += image.size
         }
+        // Release references to the individual BIN arrays before JNI allocates
+        // its native buffer; this avoids retaining both all source files and the merged image.
+        (images as? MutableList<ByteArray>)?.clear()
 
         val groupSectorOffsets = LongArray(groups.size)
         var cumulativeSectors = 0L
