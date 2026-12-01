@@ -115,3 +115,20 @@ activity is paused. This connects the existing SPU sample mixer to Android
 audio output; it does not make the SPU cycle-accurate and does not yet provide
 CD-audio or XA decoding/streaming. Audio quality and latency still require
 device testing.
+
+### Initial GTE / COP2 integration (experimental)
+
+The CPU now has a separate GTE register file and decodes COP2 data/control transfers
+(MFC2, CFC2, MTC2, CTC2), CU2 usability checks, BC2F/BC2T branches, and a first
+command subset: NCLIP, OP, SQR, AVSZ3/AVSZ4, GPF/GPL, RTPS and RTPT. Special
+register behavior is included for the SXY FIFO, IRGB/ORGB views, LZCS/LZCR and
+the FLAG register. COP2 command dispatch rejects unimplemented command encodings
+rather than silently treating them as successful operations.
+
+This is an early instruction-level implementation, not a complete or cycle-accurate
+GTE. Perspective division, fixed-point overflow behavior, MAC/IR flag details,
+depth-cue/color pipelines, matrix corner cases, and command latency still require
+reference-based validation. Several commands and hardware details remain
+unimplemented; passing the current CPU tests does not establish commercial-game
+compatibility or prove that Pepsiman boots.
+
