@@ -15,6 +15,7 @@ public:
     std::uint32_t readData(unsigned index) const noexcept {
         index &= 31u;
         if (index == 15u) return data_[14];
+        if (index >= 8u && index <= 11u) return static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(data_[index])));
         if (index == 28u) return packIrgb();
         if (index == 29u) return packIrgb();
         if (index == 31u) return leadingCount_;
@@ -34,6 +35,8 @@ public:
             data_[9] = static_cast<std::uint16_t>((value & 0x1Fu) << 7);
             data_[10] = static_cast<std::uint16_t>(((value >> 5) & 0x1Fu) << 7);
             data_[11] = static_cast<std::uint16_t>(((value >> 10) & 0x1Fu) << 7);
+        } else if (index >= 8u && index <= 11u) {
+            data_[index] = static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(value)));
         } else if (index == 30u) {
             data_[30] = value;
             leadingCount_ = countLeading(value);
