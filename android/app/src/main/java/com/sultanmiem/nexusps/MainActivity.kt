@@ -595,6 +595,167 @@ class MainActivity : Activity() {
             .setNegativeButton("Close", null).show()
     }
 
+    private data class CueFileGroup(
+        val filename: String,
+        val file: DocumentFile,
+        val sectorSize: Int,
+        val firstTrackNumber: Int
+    )
+
+    private data class CueLine(
+        val text: String,
+        val groupIndex: Int = -1,
+        val indexFrames: Int = -1,
+        val isIndex01: Boolean = false,
+        val trackNumber: Int = -1
+    )
+
+    private fun parseCueTime(value: String): Int {
+        val match = Regex("""^(\d+):(\d{2}):(\d{2})$""").matchEntire(value.trim())
+            ?: throw IllegalStateException("Invalid CUE timestamp: $value")
+        val minutes = match.groupValues[1].toInt()
+        val seconds = match.groupValues[2].toInt()
+        val frames = match.groupValues[3].toInt()
+        if (seconds >= 60 || frames >= 75) throw IllegalStateException("Invalid CUE timestamp: $value")
+        return (minutes * 60 + seconds) * 75 + frames
+    }
+
+    private fun formatCueTime(frames: Int): String {
+        val safe = frames.coerceAtLeast(0)
+        val minutes = safe / (60 * 75)
+        val seconds = (safe / 75) % 60
+        val remainder = safe % 75
+        return "%02d:%02d:%02d".format(java.util.Locale.US, minutes, seconds, remainder)
+    }
+
+    private fun loadCueWithSiblingFiles(cueFile: DocumentFile): Boolean {
+        val cueText = contentResolver.openInputStream(cueFile.uri)?.use {
+            it.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF")
+        } ?: throw IllegalStateException("Cannot read CUE file")
+
+        val siblings = cueFile.parentFile?.listFiles()?.filter { it.isFile }
+            ?: throw IllegalStateException("Cannot list files beside the CUE sheet")
+        fun findSibling(name: String): DocumentFile {
+            val wanted = name.substringAfterLast('/').substringAfterLast('\\').trim()
+            return siblings.firstOrNull {
+                (it.name ?: "").equals(wanted, ignoreCase = true)
+            } ?: throw IllegalStateException("CUE references '$wanted', but that file is not in the selected folder")
+        }
+
+        val groups = mutableListOf<CueFileGroup>()
+        val parsedLines = mutableListOf<CueLine>()
+        var activeGroup = -1
+        var activeTrack = -1
+        val filePattern = Regex("""^\s*FILE\s+(?:"([^"]+)"|(.+?))\s+([A-Za-z0-9/]+)\s*$""", RegexOption.IGNORE_CASE)
+
+        cueText.lineSequence().forEach { original ->
+            val trimmed = original.trim()
+            if (trimmed.isEmpty()) {
+                parsedLines.add(CueLine(""))
+                return@forEach
+            }
+            if (trimmed.startsWith("FILE ", ignoreCase = true)) {
+                val match = filePattern.matchEntire(trimmed)
+                    ?: throw IllegalStateException("Unsupported FILE line in CUE: $trimmed")
+                val filename = (match.groupValues[1].ifBlank { match.groupValues[2] }).trim()
+                val fileType = match.groupValues[3].uppercase(java.util.Locale.ROOT)
+                if (fileType != "BINARY") throw IllegalStateException("Only BINARY CUE tracks are currently supported")
+                val sibling = findSibling(filename)
+                activeGroup = groups.size
+                groups.add(CueFileGroup(filename, sibling, 0, -1))
+                parsedLines.add(CueLine(""))
+                return@forEach
+            }
+            if (trimmed.startsWith("TRACK ", ignoreCase = true)) {
+                if (activeGroup < 0) throw IllegalStateException("TRACK appears before FILE in CUE")
+                val parts = trimmed.split(Regex("""\s+"""))
+                if (parts.size < 3) throw IllegalStateException("Invalid TRACK line: $trimmed")
+                val trackNumber = parts[1].toIntOrNull()
+                    ?: throw IllegalStateException("Invalid track number in CUE")
+                val format = parts[2].uppercase(java.util.Locale.ROOT)
+                val sectorSize = when (format) {
+                    "MODE1/2048" -> 2048
+                    "MODE1/2352", "MODE2/2352" -> 2352
+                    else -> throw IllegalStateException("Unsupported CUE track format: $format")
+                }
+                val existing = groups[activeGroup]
+                if (existing.sectorSize != 0 && existing.sectorSize != sectorSize)
+                    throw IllegalStateException("Mixed sector sizes in one CUE are not supported yet")
+                groups[activeGroup] = existing.copy(
+                    sectorSize = sectorSize,
+                    firstTrackNumber = if (existing.firstTrackNumber < 0) trackNumber else existing.firstTrackNumber
+                )
+                activeTrack = trackNumber
+                parsedLines.add(CueLine(original, activeGroup, trackNumber = trackNumber))
+                return@forEach
+            }
+            if (trimmed.startsWith("INDEX ", ignoreCase = true)) {
+                val parts = trimmed.split(Regex("""\s+"""))
+                if (parts.size < 3) throw IllegalStateException("Invalid INDEX line: $trimmed")
+                val indexNumber = parts[1].toIntOrNull()
+                    ?: throw IllegalStateException("Invalid INDEX number in CUE")
+                val frames = parseCueTime(parts[2])
+                parsedLines.add(CueLine(original, activeGroup, frames, indexNumber == 1, activeTrack))
+                return@forEach
+            }
+            parsedLines.add(CueLine(original, activeGroup, trackNumber = activeTrack))
+        }
+
+        if (groups.isEmpty()) throw IllegalStateException("CUE sheet has no FILE entries")
+        if (groups.any { it.sectorSize == 0 }) throw IllegalStateException("CUE contains a FILE without a supported TRACK")
+        val sectorSize = groups.first().sectorSize
+        if (groups.any { it.sectorSize != sectorSize })
+            throw IllegalStateException("CUE uses different sector sizes across BIN files")
+
+        val images = groups.map { group ->
+            contentResolver.openInputStream(group.file.uri)?.use { it.readBytes() }
+                ?: throw IllegalStateException("Cannot read BIN file: " + group.filename)
+        }
+        images.forEachIndexed { index, image ->
+            if (image.isEmpty() || image.size % sectorSize != 0)
+                throw IllegalStateException("BIN file '" + groups[index].filename + "' has an invalid size for " + sectorSize + "-byte sectors")
+        }
+
+        val totalBytes = images.sumOf { it.size.toLong() }
+        if (totalBytes > 512L * 1024L * 1024L)
+            throw IllegalStateException("Combined BIN files exceed the 512 MiB safety limit for this in-memory loader")
+        val merged = ByteArray(totalBytes.toInt())
+        var byteOffset = 0
+        images.forEach { image ->
+            System.arraycopy(image, 0, merged, byteOffset, image.size)
+            byteOffset += image.size
+        }
+
+        val groupSectorOffsets = LongArray(groups.size)
+        var cumulativeSectors = 0L
+        groups.forEachIndexed { index, _ ->
+            groupSectorOffsets[index] = cumulativeSectors
+            cumulativeSectors += images[index].size / sectorSize
+        }
+
+        val outputCue = StringBuilder()
+        outputCue.append("FILE \"nexus-merged.bin\" BINARY\n")
+        parsedLines.forEach { line ->
+            if (line.text.isBlank()) return@forEach
+            if (line.isIndex01) {
+                val group = groups[line.groupIndex]
+                val firstTrackInGroup = line.trackNumber == group.firstTrackNumber
+                val localFrames = if (line.groupIndex > 0 && firstTrackInGroup)
+                    maxOf(line.indexFrames, 150) else line.indexFrames
+                val globalFrames = groupSectorOffsets[line.groupIndex] + localFrames
+                outputCue.append("INDEX 01 ").append(formatCueTime(globalFrames.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())).append('\n')
+            } else {
+                outputCue.append(line.text.trim()).append('\n')
+            }
+        }
+
+        val loaded = nativeLoadDiscCue(outputCue.toString(), "nexus-merged.bin", merged)
+        if (!loaded) throw IllegalStateException("PS1 CD-ROM core rejected the normalized CUE/BIN image")
+        discInfo.text = "Disc loaded: " + (cueFile.name ?: "CUE") + " • " + groups.size + " BIN file(s)"
+        status.text = "CUE/BIN mounted • " + groups.size + " data file(s) combined • Ready to start emulation"
+        return true
+    }
+
     private fun loadGameFromFolder(file: DocumentFile) {
         if (!nativeBiosLoaded()) {
             status.text = "Load a valid PS1 BIOS before loading a game."
@@ -605,25 +766,7 @@ class MainActivity : Activity() {
         try {
             status.text = "Reading " + name + "..."
             if (extension == "cue") {
-                val cueText = contentResolver.openInputStream(file.uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                    ?: throw IllegalStateException("Cannot read CUE file")
-                val binName = cueText.lineSequence().mapNotNull { line ->
-                    val trimmed = line.trim()
-                    if (!trimmed.startsWith("FILE ", true)) null
-                    else if (trimmed.length > 5 && trimmed[5] == '"') trimmed.substringAfter('"').substringBefore('"')
-                    else trimmed.substringAfter("FILE", "").trim().substringBefore(' ')
-                }.firstOrNull { it.isNotBlank() }?.substringAfterLast('/')
-                    ?: throw IllegalStateException("CUE sheet has no FILE entry")
-                val binFile = file.parentFile?.findFile(binName)
-                    ?: throw IllegalStateException("Missing BIN file: " + binName)
-                val image = contentResolver.openInputStream(binFile.uri)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("Cannot read BIN file: " + binName)
-                if (image.size < 2048 || (image.size % 2352 != 0 && image.size % 2048 != 0))
-                    throw IllegalStateException("BIN size is not a supported PS1 disc image")
-                val loaded = nativeLoadDiscCue(cueText, binName, image)
-                if (!loaded) throw IllegalStateException("PS1 CD-ROM core rejected this CUE/BIN pair")
-                discInfo.text = "Disc loaded: " + name
-                status.text = "CUE/BIN mounted • Ready to start emulation"
+                loadCueWithSiblingFiles(file)
             } else {
                 val image = contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
                     ?: throw IllegalStateException("Cannot read game image")
