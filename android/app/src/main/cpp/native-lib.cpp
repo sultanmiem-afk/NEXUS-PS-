@@ -8,6 +8,8 @@
 #include <mutex>
 #include <vector>
 
+#include <utility>
+
 namespace {
 std::unique_ptr<nexus::ps1::Ps1System> gSystem;
 std::mutex gSystemMutex;
