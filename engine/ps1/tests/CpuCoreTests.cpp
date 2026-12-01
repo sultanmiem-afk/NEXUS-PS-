@@ -784,7 +784,7 @@ int main() {
         cpu.gte().writeControl(5, 0x7FFFFFFFu); // TRX
         cpu.gte().writeData(0, 1u); // V0.x = 1
         const auto mvmvaSf = (0x12u << 26) | (0x10u << 21) |
-                             (1u << 19) | (1u << 17) | 0x12u;
+                             (1u << 19) | 0x12u;
         put(bus, 0, mvmvaSf);
         assert(cpu.step().status == CpuStepStatus::Executed);
         const auto flags = cpu.gte().readControl(31);
