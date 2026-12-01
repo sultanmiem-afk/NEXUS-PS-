@@ -51,22 +51,23 @@ public:
         const bool sf = (command & (1u << 19)) != 0;
         const unsigned shift = sf ? 12u : 0u;
         const unsigned op = command & 0x3Fu;
+        const auto finish = [&](unsigned cycles) { if ((flag_ & 0x7F87E000u) != 0u) flag_ |= 0x80000000u; return cycles; };
         switch (op) {
         case 0x06: // NCLIP
             data_[24] = static_cast<std::uint32_t>(
                 static_cast<std::int64_t>(sx(data_[12])) * (sy(data_[13]) - sy(data_[14])) +
                 static_cast<std::int64_t>(sx(data_[13])) * (sy(data_[14]) - sy(data_[12])) +
                 static_cast<std::int64_t>(sx(data_[14])) * (sy(data_[12]) - sy(data_[13])));
-            return 8;
+            return finish(8);
         case 0x0C: // OP
-            opCross(command, shift); return 6;
+            opCross(command, shift); return finish(6);
         case 0x10: // DPCS (initial far-color interpolation for RGBC)
             depthCue(command, shift, false); return 8;
         case 0x11: // INTPL
             depthCue(command, shift, true); return 8;
         case 0x28: // SQR
             for (unsigned i=1;i<=3;++i) setMacIr(i, static_cast<std::int64_t>(ir(i))*ir(i), shift, false);
-            return 5;
+            return finish(5);
         case 0x2D: // AVSZ3
             averageZ(3); return 5;
         case 0x2E: // AVSZ4
@@ -75,20 +76,19 @@ public:
             for (unsigned i=1;i<=3;++i) setMacIr(i, static_cast<std::int64_t>(ir(0))*color(i), shift, false);
             pushColor(); return 5;
         case 0x3E: // GPL
-            for (unsigned i=1;i<=3;++i) setMacIr(i, static_cast<std::int64_t>(mac(i)) + (static_cast<std::int64_t>(ir(0))*color(i) << shift), shift, false);
+            for (unsigned i=1;i<=3;++i) setMacIr(i, static_cast<std::int64_t>(mac(i)) + (static_cast<std::int64_t>(ir(0))*color(i) * (std::int64_t{1} << shift)), shift, false);
             pushColor(); return 5;
         case 0x01: // RTPS
-            transformVertex(0, shift, true); return 15;
+            transformVertex(0, shift, true); return finish(15);
         case 0x30: // RTPT
             transformVertex(0, shift, false);
             transformVertex(1, shift, false);
             transformVertex(2, shift, true);
-            return 23;
+            return finish(23);
         default:
-            return 1;
+            return finish(1);
         }
-        if ((flag_ & 0x7F87E000u) != 0u) flag_ |= 0x80000000u;
-        return 1;
+        return finish(1);
     }
 
 private:
@@ -160,7 +160,7 @@ private:
         for(unsigned i=1;i<=3;++i) {
             const std::int64_t base=interpolate ? (static_cast<std::int64_t>(ir(i))*4096) : (static_cast<std::int64_t>(color(i))*4096);
             const std::int64_t delta=(static_cast<std::int64_t>(far[i-1]) - (base>>12)) * static_cast<std::int16_t>(control_[i==1?26:26]);
-            setMacIr(i, base + (delta<<12), shift, (command&(1u<<10))!=0);
+            setMacIr(i, base + (delta*4096), shift, (command&(1u<<10))!=0);
         }
         pushColor();
     }
