@@ -1,0 +1,194 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <algorithm>
+
+namespace nexus::ps1 {
+
+// Integer GTE register file and first command subset. Arithmetic uses widened
+// intermediates; this is an instruction-level model, not a cycle-accurate GTE.
+class Gte {
+public:
+    void reset() noexcept { data_.fill(0); control_.fill(0); }
+
+    std::uint32_t readData(unsigned index) const noexcept {
+        index &= 31u;
+        if (index == 15u) return data_[14];
+        if (index == 28u) return packIrgb();
+        if (index == 29u) return packIrgb();
+        if (index == 31u) return leadingCount_;
+        return data_[index];
+    }
+    std::uint32_t readControl(unsigned index) const noexcept {
+        index &= 31u;
+        return index == 31u ? flag_ : control_[index];
+    }
+    void writeData(unsigned index, std::uint32_t value) noexcept {
+        index &= 31u;
+        if (index >= 12u && index <= 14u) {
+            data_[12] = data_[13]; data_[13] = data_[14]; data_[14] = value;
+        } else if (index == 15u) {
+            data_[12] = data_[13]; data_[13] = data_[14]; data_[14] = value;
+        } else if (index == 28u) {
+            data_[9] = static_cast<std::uint16_t>((value & 0x1Fu) << 7);
+            data_[10] = static_cast<std::uint16_t>(((value >> 5) & 0x1Fu) << 7);
+            data_[11] = static_cast<std::uint16_t>(((value >> 10) & 0x1Fu) << 7);
+        } else if (index == 30u) {
+            data_[30] = value;
+            leadingCount_ = countLeading(value);
+        } else if (index != 31u) data_[index] = value;
+    }
+    void writeControl(unsigned index, std::uint32_t value) noexcept {
+        index &= 31u;
+        if (index == 31u) flag_ = value & 0x7FFFF000u;
+        else control_[index] = value;
+    }
+    bool flagSet() const noexcept { return (flag_ & 0x80000000u) != 0; }
+
+    unsigned execute(std::uint32_t command) noexcept {
+        flag_ = 0;
+        const bool sf = (command & (1u << 19)) != 0;
+        const unsigned shift = sf ? 12u : 0u;
+        const unsigned op = command & 0x3Fu;
+        switch (op) {
+        case 0x06: // NCLIP
+            data_[24] = static_cast<std::uint32_t>(
+                static_cast<std::int64_t>(sx(data_[12])) * (sy(data_[13]) - sy(data_[14])) +
+                static_cast<std::int64_t>(sx(data_[13])) * (sy(data_[14]) - sy(data_[12])) +
+                static_cast<std::int64_t>(sx(data_[14])) * (sy(data_[12]) - sy(data_[13])));
+            return 8;
+        case 0x0C: // OP
+            opCross(command, shift); return 6;
+        case 0x10: // DPCS (initial far-color interpolation for RGBC)
+            depthCue(command, shift, false); return 8;
+        case 0x11: // INTPL
+            depthCue(command, shift, true); return 8;
+        case 0x28: // SQR
+            for (unsigned i=1;i<=3;++i) setMacIr(i, static_cast<std::int64_t>(ir(i))*ir(i), shift, false);
+            return 5;
+        case 0x2D: // AVSZ3
+            averageZ(3); return 5;
+        case 0x2E: // AVSZ4
+            averageZ(4); return 6;
+        case 0x3D: // GPF
+            for (unsigned i=1;i<=3;++i) setMacIr(i, static_cast<std::int64_t>(ir(0))*color(i), shift, false);
+            pushColor(); return 5;
+        case 0x3E: // GPL
+            for (unsigned i=1;i<=3;++i) setMacIr(i, static_cast<std::int64_t>(mac(i)) + (static_cast<std::int64_t>(ir(0))*color(i) << shift), shift, false);
+            pushColor(); return 5;
+        case 0x01: // RTPS
+            transformVertex(0, shift, true); return 15;
+        case 0x30: // RTPT
+            transformVertex(0, shift, false);
+            transformVertex(1, shift, false);
+            transformVertex(2, shift, true);
+            return 23;
+        default:
+            return 1;
+        }
+    }
+
+private:
+    std::array<std::uint32_t,32> data_{};
+    std::array<std::uint32_t,32> control_{};
+    std::uint32_t flag_ = 0;
+    std::uint32_t leadingCount_ = 0;
+
+    static std::int32_t sx(std::uint32_t v) noexcept { return static_cast<std::int16_t>(v); }
+    static std::int32_t sy(std::uint32_t v) noexcept { return static_cast<std::int16_t>(v >> 16); }
+    static std::int32_t clamp(std::int64_t v, std::int32_t lo, std::int32_t hi, std::uint32_t bit, std::uint32_t& flags) noexcept {
+        if (v < lo) { flags |= bit; return lo; }
+        if (v > hi) { flags |= bit; return hi; }
+        return static_cast<std::int32_t>(v);
+    }
+    static std::uint32_t countLeading(std::uint32_t v) noexcept {
+        const std::uint32_t x = (v & 0x80000000u) ? ~v : v;
+        if (!x) return 32u;
+#if defined(__GNUC__) || defined(__clang__)
+        return static_cast<std::uint32_t>(__builtin_clz(x));
+#else
+        std::uint32_t n=0, mask=0x80000000u; while ((x&mask)==0u && n<32u) { ++n; mask>>=1; } return n;
+#endif
+    }
+    std::int32_t ir(unsigned i) const noexcept { return static_cast<std::int16_t>(data_[8u+i]); }
+    std::int32_t mac(unsigned i) const noexcept { return static_cast<std::int32_t>(data_[24u+i]); }
+    std::int32_t color(unsigned i) const noexcept { return static_cast<std::int32_t>((data_[6] >> ((i-1u)*8u)) & 0xFFu); }
+    std::uint32_t packIrgb() const noexcept {
+        return (static_cast<std::uint32_t>(std::clamp(ir(1)>>7,0,31))) |
+               (static_cast<std::uint32_t>(std::clamp(ir(2)>>7,0,31))<<5) |
+               (static_cast<std::uint32_t>(std::clamp(ir(3)>>7,0,31))<<10);
+    }
+    void setMacIr(unsigned i, std::int64_t value, unsigned shift, bool lm) noexcept {
+        const std::int64_t shifted = value >> shift;
+        data_[24u+i] = static_cast<std::uint32_t>(shifted);
+        const std::int32_t low = lm ? 0 : -32768;
+        const std::int32_t v = clamp(shifted, low, 32767, 1u << (24u+i), flag_);
+        data_[8u+i] = static_cast<std::uint16_t>(v);
+    }
+    void pushColor() noexcept {
+        data_[20]=data_[21]; data_[21]=data_[22];
+        const auto r=static_cast<std::uint32_t>(std::clamp(mac(1)>>4,0,255));
+        const auto g=static_cast<std::uint32_t>(std::clamp(mac(2)>>4,0,255));
+        const auto b=static_cast<std::uint32_t>(std::clamp(mac(3)>>4,0,255));
+        data_[22]=(data_[6]&0xFF000000u)|(b<<16)|(g<<8)|r;
+    }
+    void opCross(std::uint32_t command, unsigned shift) noexcept {
+        const std::int32_t d1=static_cast<std::int16_t>(control_[0]);
+        const std::int32_t d2=static_cast<std::int16_t>(control_[2]);
+        const std::int32_t d3=static_cast<std::int16_t>(control_[4]);
+        setMacIr(1, static_cast<std::int64_t>(d2)*ir(3)-static_cast<std::int64_t>(d3)*ir(2), shift, (command&(1u<<10))!=0);
+        setMacIr(2, static_cast<std::int64_t>(d3)*ir(1)-static_cast<std::int64_t>(d1)*ir(3), shift, (command&(1u<<10))!=0);
+        setMacIr(3, static_cast<std::int64_t>(d1)*ir(2)-static_cast<std::int64_t>(d2)*ir(1), shift, (command&(1u<<10))!=0);
+    }
+    void averageZ(unsigned count) noexcept {
+        std::int64_t sum=0;
+        const unsigned first=count==3 ? 17u : 16u;
+        for(unsigned i=0;i<count;++i) sum += static_cast<std::uint16_t>(data_[first+i]);
+        const std::int64_t mac0=sum*static_cast<std::int16_t>(control_[count==3?29:30]);
+        data_[24]=static_cast<std::uint32_t>(mac0);
+        data_[7]=static_cast<std::uint16_t>(clamp(mac0>>12,0,65535,1u<<18,flag_));
+    }
+    void depthCue(std::uint32_t command, unsigned shift, bool interpolate) noexcept {
+        const std::int32_t far[3]={static_cast<std::int32_t>(control_[21]),static_cast<std::int32_t>(control_[22]),static_cast<std::int32_t>(control_[23])};
+        for(unsigned i=1;i<=3;++i) {
+            const std::int64_t base=interpolate ? (static_cast<std::int64_t>(ir(i))*4096) : (static_cast<std::int64_t>(color(i))*4096);
+            const std::int64_t delta=(static_cast<std::int64_t>(far[i-1]) - (base>>12)) * static_cast<std::int16_t>(control_[i==1?26:26]);
+            setMacIr(i, base + (delta<<12), shift, (command&(1u<<10))!=0);
+        }
+        pushColor();
+    }
+    void transformVertex(unsigned v, unsigned shift, bool screen) noexcept {
+        const unsigned base=v*2u;
+        const std::int32_t x=static_cast<std::int16_t>(data_[base]);
+        const std::int32_t y=static_cast<std::int16_t>(data_[base]>>16);
+        const std::int32_t z=static_cast<std::int16_t>(data_[base+1u]);
+        const std::int32_t vec[3]={x,y,z};
+        const std::int32_t tr[3]={static_cast<std::int32_t>(control_[5]),static_cast<std::int32_t>(control_[6]),static_cast<std::int32_t>(control_[7])};
+        for(unsigned row=0;row<3;++row) {
+            const unsigned c=row*2u;
+            const std::int32_t m0=static_cast<std::int16_t>(control_[c]);
+            const std::int32_t m1=static_cast<std::int16_t>(control_[c]>>16);
+            const std::int32_t m2=static_cast<std::int16_t>(control_[c+1u]);
+            const std::int64_t sum=(static_cast<std::int64_t>(tr[row])<<12)+static_cast<std::int64_t>(m0)*vec[0]+static_cast<std::int64_t>(m1)*vec[1]+static_cast<std::int64_t>(m2)*vec[2];
+            data_[24u+row+1u]=static_cast<std::uint32_t>(sum);
+            const auto val=clamp(sum>>shift,-32768,32767,1u<<(25u+row),flag_);
+            data_[9u+row]=static_cast<std::uint16_t>(val);
+        }
+        data_[16]=data_[17]; data_[17]=data_[18]; data_[18]=static_cast<std::uint16_t>(data_[11]);
+        if (screen) {
+            const std::int32_t h=static_cast<std::uint16_t>(control_[26]);
+            const std::int32_t zc=std::max(1,static_cast<std::int32_t>(data_[18]));
+            const std::int32_t sxv=static_cast<std::int32_t>(control_[24]) + (static_cast<std::int32_t>(ir(1))*h)/zc;
+            const std::int32_t syv=static_cast<std::int32_t>(control_[25]) + (static_cast<std::int32_t>(ir(2))*h)/zc;
+            const auto px=clamp(sxv,-1024,1023,1u<<14,flag_);
+            const auto py=clamp(syv,-1024,1023,1u<<13,flag_);
+            data_[12]=data_[13]; data_[13]=data_[14];
+            data_[14]=(static_cast<std::uint16_t>(px)&0xFFFFu)|(static_cast<std::uint32_t>(static_cast<std::uint16_t>(py))<<16);
+            data_[24]=static_cast<std::uint32_t>(static_cast<std::int64_t>(h)*0x1000/zc);
+            data_[7]=static_cast<std::uint16_t>(zc);
+        }
+    }
+};
+
+} // namespace nexus::ps1
