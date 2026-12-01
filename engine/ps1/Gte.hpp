@@ -229,18 +229,24 @@ private:
             const auto val=clamp(sum>>shift,-32768,32767,1u<<(25u+row),flag_);
             data_[9u+row]=static_cast<std::uint16_t>(val);
         }
-        data_[16]=data_[17]; data_[17]=data_[18]; data_[18]=static_cast<std::uint16_t>(data_[11]);
+        data_[16]=data_[17]; data_[17]=data_[18]; data_[18]=data_[19];
+        const auto sz3=static_cast<std::uint16_t>(clamp(static_cast<std::int16_t>(data_[11]),0,65535,1u<<18,flag_));
+        data_[19]=sz3;
         if (screen) {
-            const std::int32_t h=static_cast<std::uint16_t>(control_[26]);
-            const std::int32_t zc=std::max(1,static_cast<std::int32_t>(data_[18]));
-            const std::int32_t sxv=static_cast<std::int32_t>(control_[24]) + (static_cast<std::int32_t>(ir(1))*h)/zc;
-            const std::int32_t syv=static_cast<std::int32_t>(control_[25]) + (static_cast<std::int32_t>(ir(2))*h)/zc;
-            const auto px=clamp(sxv,-1024,1023,1u<<14,flag_);
-            const auto py=clamp(syv,-1024,1023,1u<<13,flag_);
+            const std::int64_t h=static_cast<std::uint16_t>(control_[26]);
+            const std::int64_t zc=std::max<std::int64_t>(1,sz3);
+            const std::int64_t quotient=std::min<std::int64_t>(0x1FFFF,(h<<16)/zc);
+            const std::int64_t sxMac=static_cast<std::int32_t>(control_[24]) + static_cast<std::int64_t>(ir(1))*quotient;
+            const std::int64_t syMac=static_cast<std::int32_t>(control_[25]) + static_cast<std::int64_t>(ir(2))*quotient;
+            data_[24]=static_cast<std::uint32_t>(sxMac);
+            const auto px=clamp(sxMac>>16,-1024,1023,1u<<14,flag_);
+            const auto py=clamp(syMac>>16,-1024,1023,1u<<13,flag_);
             data_[12]=data_[13]; data_[13]=data_[14];
             data_[14]=(static_cast<std::uint16_t>(px)&0xFFFFu)|(static_cast<std::uint32_t>(static_cast<std::uint16_t>(py))<<16);
-            data_[24]=static_cast<std::uint32_t>(static_cast<std::int64_t>(h)*0x1000/zc);
-            data_[7]=static_cast<std::uint16_t>(zc);
+            const std::int64_t dqa=static_cast<std::int16_t>(control_[27]);
+            const std::int64_t dqb=static_cast<std::int32_t>(control_[28]);
+            data_[24]=static_cast<std::uint32_t>(dqb+dqa*quotient);
+            data_[8]=static_cast<std::uint16_t>(clamp((dqb+dqa*quotient)>>12,0,4096,1u<<12,flag_));
         }
     }
 };
