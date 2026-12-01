@@ -210,7 +210,7 @@ class MainActivity : Activity() {
         val displayTitle = TextView(this).apply { text = "PS1 DISPLAY • GPU"; textSize = 14f; gravity = Gravity.CENTER; setPadding(0, 18, 0, 8) }
         displayImage = ImageView(this).apply { setBackgroundColor(Color.BLACK); scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true; contentDescription = "PS1 GPU display" }
         displayImage.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpForUi(260))
-        val emulationButton = Button(this).apply { text = "Start emulation"; setOnClickListener { startEmulation(this) } }
+        val emulationButton = Button(this).apply { text = "Open game library"; setOnClickListener { openGameLibrary() } }
         status = TextView(this).apply { text = "Native core: " + nativeCoreVersion(); textSize = 14f; setPadding(0, 28, 0, 20) }
         biosInfo = TextView(this).apply { text = if (prefs.getString("bios_uri", null) != null) "BIOS: previously validated (select again to recheck)" else "BIOS: not selected" }
         discInfo = TextView(this).apply { text = "Disc: not selected" }
@@ -231,7 +231,7 @@ class MainActivity : Activity() {
         }
         val discButton = Button(this).apply { text = "Choose game (CUE or BIN)"; setOnClickListener { explainFileAccess(pickDisc, "*/*") } }
         val folderButton = Button(this).apply { text = "Choose folder containing PS1 games"; setOnClickListener { chooseGamesFolder() } }
-        val importButton = Button(this).apply { text = "Scan games in selected folder"; setOnClickListener { chooseGamesToImport() } }
+        val importButton = Button(this).apply { text = "Refresh game library"; setOnClickListener { openGameLibrary() } }
         val controllerTitle = TextView(this).apply {
             text = "Touch Controller"
             textSize = 22f
@@ -536,7 +536,26 @@ class MainActivity : Activity() {
         }
 
         scan(folder, 0)
-        return found.sortedBy { it.name?.lowercase() ?: "" }
+        // Hide BIN tracks already represented by their CUE sheet.
+        val referencedBins = found.filter {
+            it.name?.substringAfterLast('.', "")?.equals("cue", true) == true
+        }.flatMap { cue ->
+            try {
+                contentResolver.openInputStream(cue.uri)?.bufferedReader()?.useLines { lines ->
+                    lines.mapNotNull { line ->
+                        val trimmed = line.trim()
+                        if (!trimmed.startsWith("FILE ", true)) null
+                        else if (trimmed.length > 5 && trimmed[5] == '"')
+                            trimmed.substringAfter('"').substringBefore('"').substringAfterLast('/')
+                        else trimmed.substringAfter("FILE", "").trim().substringBefore(' ').substringAfterLast('/')
+                    }.toList()
+                } ?: emptyList()
+            } catch (_: Exception) { emptyList() }
+        }.map { it.lowercase() }.toSet()
+        return found.filter { file ->
+            val extension = file.name?.substringAfterLast('.', "")?.lowercase()
+            extension != "bin" || file.name?.lowercase() !in referencedBins
+        }.sortedBy { it.name?.lowercase() ?: "" }
     }
 
     private fun refreshFolderInfo() {
@@ -547,11 +566,13 @@ class MainActivity : Activity() {
         else "Games folder: not selected"
     }
 
-    private fun chooseGamesToImport() {
+    private fun openGameLibrary() {
         val folder = gamesDirectory()
         if (folder == null || !folder.exists()) {
-            AlertDialog.Builder(this).setMessage("Choose the folder that contains your PS1 game files first.")
-                .setPositiveButton("OK", null).show()
+            AlertDialog.Builder(this).setTitle("Connect your games folder")
+                .setMessage("Choose your main PS1 games folder once. NEXUS-PS will scan it and show the games here.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Choose folder") { _, _ -> chooseGamesFolder() }.show()
             return
         }
         val files = gameFiles(folder)
@@ -561,10 +582,14 @@ class MainActivity : Activity() {
                 .setPositiveButton("OK", null).show()
             return
         }
-        val labels = files.map { it.name ?: "PS1 game file" }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Select a PS1 game file")
+        val labels = files.map { file ->
+            val extension = file.name?.substringAfterLast('.', "")?.lowercase()
+            val type = if (extension == "cue") "CUE/BIN" else extension?.uppercase() ?: "PS1"
+            "▶  " + (file.name ?: "PS1 game") + "   •   " + type
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("NEXUS-PS • Game library")
             .setItems(labels) { _, index -> loadGameFromFolder(files[index]) }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton("Close", null).show()
     }
 
     private fun loadGameFromFolder(file: DocumentFile) {
