@@ -104,3 +104,14 @@ GetlocL/GetlocP and a coarse SeekL response. Setmode bit 7 selects an
 approximate double-speed sector interval. These responses are useful for
 incremental BIOS protocol testing, but command timing, seek mechanics, status
 bits, interrupt queuing and several less-common commands remain incomplete.
+
+
+### Android SPU audio output (experimental)
+
+The Android frontend now drains interleaved stereo PCM samples from the native
+SPU queue through JNI and streams them to an Android AudioTrack at 44.1 kHz.
+The audio worker is started and stopped with emulation and is released when the
+activity is paused. This connects the existing SPU sample mixer to Android
+audio output; it does not make the SPU cycle-accurate and does not yet provide
+CD-audio or XA decoding/streaming. Audio quality and latency still require
+device testing.
