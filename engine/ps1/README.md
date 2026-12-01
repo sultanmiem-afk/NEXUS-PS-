@@ -120,7 +120,7 @@ device testing.
 
 The CPU now has a separate GTE register file and decodes COP2 data/control transfers
 (MFC2, CFC2, MTC2, CTC2), CU2 usability checks, BC2F/BC2T branches, and a first
-command subset: NCLIP, OP, SQR, AVSZ3/AVSZ4, GPF/GPL, RTPS and RTPT. Special
+command subset: NCLIP, OP, MVMVA, SQR, AVSZ3/AVSZ4, GPF/GPL, RTPS and RTPT. Special
 register behavior is included for the SXY FIFO, IRGB/ORGB views, LZCS/LZCR and
 the FLAG register. COP2 command dispatch rejects unimplemented command encodings
 rather than silently treating them as successful operations.
