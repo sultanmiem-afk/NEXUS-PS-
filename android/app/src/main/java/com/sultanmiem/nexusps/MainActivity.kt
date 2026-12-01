@@ -169,9 +169,12 @@ class MainActivity : Activity() {
             while (emulationRunning && !Thread.currentThread().isInterrupted) {
                 try {
                     val frameStart = System.nanoTime()
-                    nativeRunForCycles(564_480L)
+                    // Run in short slices so UI, audio and controller JNI calls can
+                    // acquire the native core lock between batches.
+                    nativeRunForCycles(56_448L)
+                    Thread.yield()
                     val elapsedMs = (System.nanoTime() - frameStart) / 1_000_000L
-                    val waitMs = (16L - elapsedMs).coerceAtLeast(0L)
+                    val waitMs = (2L - elapsedMs).coerceAtLeast(0L)
                     if (waitMs > 0L) Thread.sleep(waitMs)
                 }
                 catch (_: InterruptedException) { break }
