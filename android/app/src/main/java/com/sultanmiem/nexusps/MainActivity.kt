@@ -728,16 +728,17 @@ class MainActivity : Activity() {
             System.arraycopy(image, 0, merged, byteOffset, image.size)
             byteOffset += image.size
         }
-        // Release references to the individual BIN arrays before JNI allocates
-        // its native buffer; this avoids retaining both all source files and the merged image.
-        (images as? MutableList<ByteArray>)?.clear()
-
+        // Calculate each BIN group's sector offset before releasing the source arrays.
+        // Clearing images earlier makes images[index] below throw and abort CUE loading.
         val groupSectorOffsets = LongArray(groups.size)
         var cumulativeSectors = 0L
         groups.forEachIndexed { index, _ ->
             groupSectorOffsets[index] = cumulativeSectors
             cumulativeSectors += images[index].size / sectorSize
         }
+
+        // Release the individual BIN arrays before JNI allocates its native buffer.
+        (images as? MutableList<ByteArray>)?.clear()
 
         val outputCue = StringBuilder()
         outputCue.append("FILE \"nexus-merged.bin\" BINARY\n")
