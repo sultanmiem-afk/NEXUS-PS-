@@ -171,7 +171,7 @@ private:
             const std::int64_t source=interpolate
                 ? static_cast<std::int64_t>(ir(i))
                 : static_cast<std::int64_t>(color(i))*16;
-            const std::int64_t mac=(static_cast<std::int64_t>(far[i-1])<<12u) +
+            const std::int64_t mac=(static_cast<std::int64_t>(far[i-1])*4096) +
                 (source-static_cast<std::int64_t>(far[i-1]))*factor;
             setMacIr(i,mac,shift,(command&(1u<<10))!=0u);
         }
