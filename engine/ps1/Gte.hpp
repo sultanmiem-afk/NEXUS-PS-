@@ -230,7 +230,7 @@ private:
             data_[9u+row]=static_cast<std::uint16_t>(val);
         }
         data_[16]=data_[17]; data_[17]=data_[18]; data_[18]=data_[19];
-        const auto sz3=static_cast<std::uint16_t>(clamp(static_cast<std::int16_t>(data_[11]),0,65535,1u<<18,flag_));
+        const auto sz3=static_cast<std::uint16_t>(clamp(mac(3),0,65535,1u<<18,flag_));
         data_[19]=sz3;
         if (screen) {
             const std::int64_t h=static_cast<std::uint16_t>(control_[26]);
