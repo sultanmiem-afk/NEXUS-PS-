@@ -772,6 +772,26 @@ int main() {
         assert(static_cast<std::int16_t>(cpu.gte().readData(10)) == 2);
         assert(static_cast<std::int16_t>(cpu.gte().readData(11)) == 3);
     }
+    // RTPS applies the identity rotation, perspective projection, and depth FIFO.
+    {
+        TestBus bus; CpuCore cpu(bus); cpu.reset(0);
+        cpu.cop0().write(Cop0::kStatus, 1u << 30);
+        cpu.gte().writeControl(0, 4096u);
+        cpu.gte().writeControl(1, 0u);
+        cpu.gte().writeControl(2, 4096u);
+        cpu.gte().writeControl(3, 0u);
+        cpu.gte().writeControl(4, 4096u);
+        cpu.gte().writeControl(24, 320u << 16);
+        cpu.gte().writeControl(25, 240u << 16);
+        cpu.gte().writeControl(26, 100u);
+        cpu.gte().writeData(0, 0x0014000Au); // V0=(10,20,100)
+        cpu.gte().writeData(1, 100u);
+        const auto rtps = (0x12u << 26) | (0x10u << 21) | (1u << 19) | 0x01u;
+        put(bus, 0, rtps);
+        assert(cpu.step().status == CpuStepStatus::Executed);
+        assert(cpu.gte().readData(14) == 0x0104014Au); // SXY2=(330,260)
+        assert(cpu.gte().readData(19) == 100u);        // SZ3
+    }
     // The GTE screen-coordinate FIFO and leading-sign counter have special register behavior.
     {
         Gte gte;
