@@ -4,7 +4,6 @@
 #include <array>
 #include <cassert>
 #include <cstdint>
-#include <cstdio>
 
 using namespace nexus::ps1;
 
