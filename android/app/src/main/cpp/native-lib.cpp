@@ -133,7 +133,7 @@ Java_com_sultanmiem_nexusps_MainActivity_nativeLoadDiscCue(
     const bool exception = env->ExceptionCheck();
     if (exception) env->ExceptionClear();
     const bool loaded = !exception && length >= 2048 &&
-        gSystem->loadDiscCue(cueChars, filenameChars, bytes);
+        gSystem->loadDiscCue(cueChars, filenameChars, std::move(bytes));
     env->ReleaseStringUTFChars(cueText, cueChars);
     env->ReleaseStringUTFChars(binFilename, filenameChars);
     return loaded ? JNI_TRUE : JNI_FALSE;
