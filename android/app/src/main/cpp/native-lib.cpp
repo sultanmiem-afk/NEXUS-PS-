@@ -142,10 +142,12 @@ Java_com_sultanmiem_nexusps_MainActivity_nativeLoadDiscCue(
 extern "C" JNIEXPORT jintArray JNICALL
 Java_com_sultanmiem_nexusps_MainActivity_nativeCopyDisplayFrame(
     JNIEnv* env, jobject) {
-    std::lock_guard<std::mutex> lock(gSystemMutex);
+    // Display refresh runs on Android's UI thread. Never block that thread
+    // behind a long CPU execution batch; skip this refresh and try next frame.
+    std::unique_lock<std::mutex> lock(gSystemMutex, std::try_to_lock);
     constexpr jint kMaxWidth = 640;
     constexpr jint kMaxHeight = 512;
-    if (gSystem == nullptr) return env->NewIntArray(0);
+    if (!lock.owns_lock() || gSystem == nullptr) return env->NewIntArray(0);
 
     std::vector<std::uint32_t> pixels(static_cast<std::size_t>(kMaxWidth) * kMaxHeight);
     std::uint32_t width = 0, height = 0;
@@ -170,8 +172,10 @@ Java_com_sultanmiem_nexusps_MainActivity_nativeCopyDisplayFrame(
 extern "C" JNIEXPORT jshortArray JNICALL
 Java_com_sultanmiem_nexusps_MainActivity_nativeReadAudioSamples(
     JNIEnv* env, jobject, jint maxFrames) {
-    std::lock_guard<std::mutex> lock(gSystemMutex);
-    if (gSystem == nullptr || maxFrames <= 0) return env->NewShortArray(0);
+    // Audio is best-effort; do not stall its worker waiting for a CPU batch.
+    std::unique_lock<std::mutex> lock(gSystemMutex, std::try_to_lock);
+    if (!lock.owns_lock() || gSystem == nullptr || maxFrames <= 0)
+        return env->NewShortArray(0);
 
     const jint frames = std::min(maxFrames, 2048);
     std::vector<jshort> interleaved;
