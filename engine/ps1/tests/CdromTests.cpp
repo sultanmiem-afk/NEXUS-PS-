@@ -108,6 +108,36 @@ int main() {
     assert(cueCdrom.sectorCount() == 4u);
     assert(!cueCdrom.loadCue(cue, "wrong-name.bin", cueBin));
 
+    // Mixed-mode disc: retain AUDIO tracks in the TOC instead of rejecting
+    // the complete CUE. AUDIO/2352 is accepted as an explicit raw-frame form.
+    std::vector<std::uint8_t> mixedAudioBin(158u * 2352u, 0u);
+    std::fill(mixedAudioBin.begin() + 150u * 2352u + 16u,
+              mixedAudioBin.begin() + 150u * 2352u + 16u + 2048u, 0xC3u);
+    const std::string mixedAudioCue =
+        "FILE \"pepsiman-merged.bin\" BINARY\n"
+        " TRACK 01 MODE1/2352\n"
+        "  INDEX 01 00:02:00\n"
+        " TRACK 02 AUDIO\n"
+        "  INDEX 01 00:02:02\n"
+        " TRACK 03 AUDIO/2352\n"
+        "  INDEX 01 00:02:03\n"
+        " TRACK 04 AUDIO\n"
+        "  INDEX 01 00:02:04\n"
+        " TRACK 05 AUDIO\n"
+        "  INDEX 01 00:02:05\n"
+        " TRACK 06 AUDIO\n"
+        "  INDEX 01 00:02:06\n"
+        " TRACK 07 AUDIO\n"
+        "  INDEX 01 00:02:07\n"
+        " TRACK 08 AUDIO\n"
+        "  INDEX 01 00:02:08\n";
+    Cdrom mixedAudioCdrom;
+    assert(mixedAudioCdrom.loadCue(
+        mixedAudioCue, "pepsiman-merged.bin", mixedAudioBin));
+    assert(mixedAudioCdrom.cueLoaded());
+    assert(mixedAudioCdrom.trackCount() == 8u);
+    assert(mixedAudioCdrom.sectorCount() == 8u);
+
     // First CUE track begins at disc LBA 0 and uses MODE1's 16-byte header.
     cueCdrom.write8(0x1F801800u, 0u);
     cueCdrom.write8(0x1F801802u, 0x00u);
