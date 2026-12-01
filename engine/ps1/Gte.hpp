@@ -140,11 +140,14 @@ private:
                (static_cast<std::uint32_t>(std::clamp(ir(3)>>7,0,31))<<10);
     }
     void setMacIr(unsigned i, std::int64_t value, unsigned shift, bool lm) noexcept {
-        const std::int64_t shifted = value >> shift;
+        // MAC1-3 are 44-bit accumulators. Detect overflow on the raw
+        // accumulator BEFORE SF is applied; checking the shifted value hides
+        // real hardware overflow whenever SF=12.
         const std::int64_t macMin = -(std::int64_t{1} << 43);
         const std::int64_t macMax = (std::int64_t{1} << 43) - 1;
-        if (shifted > macMax) flag_ |= 1u << (30u - (i - 1u));
-        if (shifted < macMin) flag_ |= 1u << (27u - (i - 1u));
+        if (value > macMax) flag_ |= 1u << (30u - (i - 1u));
+        if (value < macMin) flag_ |= 1u << (27u - (i - 1u));
+        const std::int64_t shifted = value >> shift;
         data_[24u+i] = static_cast<std::uint32_t>(shifted);
         const std::int32_t low = lm ? 0 : -32768;
         const std::int32_t v = clamp(shifted, low, 32767, 1u << (24u-(i-1u)), flag_);
