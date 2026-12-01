@@ -789,7 +789,6 @@ int main() {
         const auto rtps = (0x12u << 26) | (0x10u << 21) | (1u << 19) | 0x01u;
         put(bus, 0, rtps);
         assert(cpu.step().status == CpuStepStatus::Executed);
-        std::fprintf(stderr, "GTE DEBUG sxy=%08x ir1=%08x ir2=%08x ir3=%08x sz3=%u flag=%08x\\n", cpu.gte().readData(14), cpu.gte().readData(9), cpu.gte().readData(10), cpu.gte().readData(11), cpu.gte().readData(19), cpu.gte().readControl(31));
         assert((cpu.gte().readData(14) & 0xFFFFu) == 330u); // SXY2.X
         assert((cpu.gte().readData(14) >> 16u) == 260u); // SXY2.Y
         assert(cpu.gte().readData(19) == 100u);        // SZ3
