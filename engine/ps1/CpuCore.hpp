@@ -2,6 +2,7 @@
 
 #include "CpuState.hpp"
 #include "Cop0.hpp"
+#include "Gte.hpp"
 
 #include <cstdint>
 
@@ -45,6 +46,8 @@ public:
     const CpuState& state() const noexcept { return state_; }
     Cop0& cop0() noexcept { return cop0_; }
     const Cop0& cop0() const noexcept { return cop0_; }
+    Gte& gte() noexcept { return gte_; }
+    const Gte& gte() const noexcept { return gte_; }
 
     void reset(std::uint32_t reset_vector = 0xBFC00000u) noexcept;
     CpuStepResult step();
@@ -53,6 +56,7 @@ private:
     CpuBus& bus_;
     CpuState state_{};
     Cop0 cop0_{};
+    Gte gte_{};
     bool in_delay_slot_ = false;
     bool pending_load_valid_ = false;
     std::uint32_t pending_load_register_ = 0;
