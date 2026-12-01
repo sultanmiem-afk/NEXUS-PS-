@@ -23,6 +23,7 @@ constexpr std::uint32_t arithmetic_shift_right(std::uint32_t value, unsigned amo
 void CpuCore::reset(std::uint32_t reset_vector) noexcept {
     state_.reset(reset_vector);
     cop0_.reset();
+    gte_.reset();
     in_delay_slot_ = false;
     pending_load_valid_ = false;
     pending_load_register_ = 0;
@@ -340,6 +341,51 @@ CpuStepResult CpuCore::step() {
             break;
         default:
             raise_exception(CpuException::ReservedInstruction);
+            break;
+        }
+        break;
+    }
+
+    case 0x12: { // COP2: GTE register transfers, branches, and commands
+        if ((cop0_.read(Cop0::kStatus) & (1u << 30)) == 0u) {
+            raise_exception(CpuException::CoprocessorUnusable);
+            break;
+        }
+        const auto cop2rs = ins.rs();
+        switch (cop2rs) {
+        case 0x00: // MFC2
+            if ((ins.raw & 0x7FFu) == 0u) schedule_load(ins.rt(), gte_.readData(ins.rd()));
+            else raise_exception(CpuException::ReservedInstruction);
+            break;
+        case 0x02: // CFC2
+            if ((ins.raw & 0x7FFu) == 0u) schedule_load(ins.rt(), gte_.readControl(ins.rd()));
+            else raise_exception(CpuException::ReservedInstruction);
+            break;
+        case 0x04: // MTC2
+            if ((ins.raw & 0x7FFu) == 0u) gte_.writeData(ins.rd(), rt);
+            else raise_exception(CpuException::ReservedInstruction);
+            break;
+        case 0x06: // CTC2
+            if ((ins.raw & 0x7FFu) == 0u) gte_.writeControl(ins.rd(), rt);
+            else raise_exception(CpuException::ReservedInstruction);
+            break;
+        case 0x08: { // BC2F / BC2T
+            if ((ins.rt() & 0x1Eu) != 0u) {
+                raise_exception(CpuException::ReservedInstruction);
+                break;
+            }
+            const bool condition = gte_.flagSet();
+            const bool take = (ins.rt() & 1u) ? condition : !condition;
+            if (take) branch(state_.pc + (static_cast<std::uint32_t>(imm) << 2));
+            in_delay_slot_ = true;
+            break;
+        }
+        default:
+            if ((cop2rs & 0x10u) != 0u) {
+                result.cycles = gte_.execute(ins.raw);
+            } else {
+                raise_exception(CpuException::ReservedInstruction);
+            }
             break;
         }
         break;
