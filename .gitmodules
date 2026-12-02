@@ -1,0 +1,3 @@
+[submodule "engine/pcsx_rearmed"]
+	path = engine/pcsx_rearmed
+	url = https://github.com/sultanmiem-afk/pcsx_rearmed.git
